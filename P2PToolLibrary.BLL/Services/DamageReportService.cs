@@ -50,7 +50,7 @@ public class DamageReportService : IDamageReportService
         report.Status = DamageReportStatusEnum.InReview;
         await _db.SaveChangesAsync();
 
-        return new DamageReportResult { Success = true };
+        return new DamageReportResult { Success = true, ReportId = report.DamageReportId };
     }
 
     public async Task<(bool Ok, string? Error)> AddCommentAsync(int reportId, int userId, string body)

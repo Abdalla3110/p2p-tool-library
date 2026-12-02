@@ -7,6 +7,7 @@ public class DamageReportResult
 {
     public bool Success { get; set; }
     public string? Error { get; set; }
+    public int? ReportId { get; set; }
 }
 
 public interface IDamageReportService

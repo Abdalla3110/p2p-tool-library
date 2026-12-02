@@ -483,6 +483,22 @@ public async Task<IActionResult> ReportReview(int ratingId, string reason, strin
         return RedirectToAction(nameof(Ratings));
     }
 
+public async Task<IActionResult> DamageReport(int id)
+    {
+        var report = await _damageReports.GetReportAsync(id);
+        if (report is null) return NotFound();
+        ViewBag.Comments = await _damageReports.GetCommentsAsync(id);
+        return View(report);
+    }
+
+[HttpPost, ValidateAntiForgeryToken]
+public async Task<IActionResult> DamageComment(int id, string body)
+    {
+        var (ok, err) = await _damageReports.AddCommentAsync(id, CurrentUserId, body);
+        TempData[ok ? "Success" : "Error"] = ok ? "Comment added." : "Could not add comment.";
+        return RedirectToAction(nameof(DamageReport), new { id });
+    }
+
 [HttpPost, ValidateAntiForgeryToken]
 public async Task<IActionResult> ScanHandover(int handoverId, string qrCode, int bookingId)
     {
@@ -509,7 +525,9 @@ public async Task<IActionResult> ReportDamage(int id, string? description, IForm
         if (result.Error == "FORBIDDEN") return Forbid();
 
         TempData["Success"] = "Damage reported — dispute opened and the librarian team will review it.";
-        return RedirectToAction(nameof(Details), new { id });
+        return result.ReportId is not null
+            ? RedirectToAction(nameof(DamageReport), new { id = result.ReportId })
+            : RedirectToAction(nameof(Details), new { id });
     }
 
 [HttpPost, ValidateAntiForgeryToken]
