@@ -1,3 +1,4 @@
+using BLL.Jobs;
 using BLL.Services;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -28,6 +29,9 @@ public static class BllServiceCollectionExtensions
         services.AddScoped<Interfaces.IClaimService, ClaimService>();
         services.AddScoped<Interfaces.IAdminService, AdminService>();
 
+
+        services.AddHostedService<Jobs.BookingLifecycleJob>();
+        services.AddHostedService<Jobs.DebtEscalationJob>();
 
         return services;
     }
