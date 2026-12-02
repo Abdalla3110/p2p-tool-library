@@ -32,6 +32,7 @@ public static class BllServiceCollectionExtensions
 
         services.AddHostedService<Jobs.BookingLifecycleJob>();
         services.AddHostedService<Jobs.DebtEscalationJob>();
+        services.AddHostedService<Jobs.LateReturnJob>();
 
         return services;
     }
