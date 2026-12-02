@@ -50,7 +50,7 @@ public class BookingFlowTests
     {
         using var db = NewDb();
         await SeedAsync(db, borrowerKycApproved: false);
-        var svc = new ReservationService(db);
+        var svc = new ReservationService(db, new DisputeService(db));
         var r = await svc.CreateBookingAsync(1, 2, DateTime.UtcNow.AddDays(5), DateTime.UtcNow.AddDays(7), Url);
         Assert.Equal("KYC_REQUIRED", r.Error);
     }
@@ -60,7 +60,7 @@ public class BookingFlowTests
     {
         using var db = NewDb();
         await SeedAsync(db);
-        var svc = new ReservationService(db);
+        var svc = new ReservationService(db, new DisputeService(db));
         var from = DateTime.UtcNow.AddDays(5); var to = DateTime.UtcNow.AddDays(7);
         var r = await svc.CreateBookingAsync(1, 2, from, to, Url);
         Assert.True(r.Success);
@@ -78,7 +78,7 @@ public class BookingFlowTests
     {
         using var db = NewDb();
         await SeedAsync(db);
-        var svc = new ReservationService(db);
+        var svc = new ReservationService(db, new DisputeService(db));
         var from = DateTime.UtcNow.AddDays(5); var to = DateTime.UtcNow.AddDays(7);
         var r = await svc.CreateBookingAsync(1, 2, from, to, Url);
         var id = r.Booking!.BookingId;
@@ -106,7 +106,7 @@ public class BookingFlowTests
     {
         using var db = NewDb();
         await SeedAsync(db);
-        var res = new ReservationService(db);
+        var res = new ReservationService(db, new DisputeService(db));
         var lib = new LibrarianService(db);
         var from = DateTime.UtcNow.AddDays(5); var to = DateTime.UtcNow.AddDays(7);
         var r = await res.CreateBookingAsync(1, 2, from, to, Url);
@@ -143,7 +143,7 @@ public class BookingFlowTests
     {
         using var db = NewDb();
         await SeedAsync(db);
-        var svc = new ReservationService(db);
+        var svc = new ReservationService(db, new DisputeService(db));
         var from = DateTime.UtcNow.AddDays(5); var to = DateTime.UtcNow.AddDays(7);
         var r = await svc.CreateBookingAsync(1, 2, from, to, Url);
         var id = r.Booking!.BookingId;

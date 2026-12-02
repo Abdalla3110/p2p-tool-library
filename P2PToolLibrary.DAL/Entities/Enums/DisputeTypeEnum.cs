@@ -5,5 +5,6 @@ public enum DisputeTypeEnum
     Damage,
     Payment,
     LateReturn,
-    Other
+    Other,
+    NoShow
 }

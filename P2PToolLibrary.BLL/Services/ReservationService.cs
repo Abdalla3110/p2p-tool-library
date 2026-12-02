@@ -15,7 +15,12 @@ public class ReservationService : IReservationService
     };
 
     private readonly AppDbContext _db;
-    public ReservationService(AppDbContext db) => _db = db;
+    private readonly IDisputeService _disputes;
+    public ReservationService(AppDbContext db, IDisputeService disputes)
+    {
+        _db = db;
+        _disputes = disputes;
+    }
 
     public async Task<BookingResult> CreateBookingAsync(int toolId, int borrowerId,
         DateTime pickupDate, DateTime returnDate, Func<int, string> bookingUrlFactory)
@@ -462,7 +467,9 @@ public class ReservationService : IReservationService
             ActionUrl = $"/Library/Disputes", CreatedAt = now,
         });
 
-        booking.CancellationReason = $"NO_SHOW:{reporterUserId}:{evidenceUrl}:{note}";
+        await _disputes.OpenDisputeAsync(bookingId, reporterUserId, DisputeTypeEnum.NoShow,
+            $"No-show reported. Evidence: {evidenceUrl}" + (string.IsNullOrWhiteSpace(note) ? "" : $" — {note}"),
+            againstUserId: absentParty);
         booking.UpdatedAt = now;
         await _db.SaveChangesAsync();
         return new BookingResult { Success = true, Booking = booking };
