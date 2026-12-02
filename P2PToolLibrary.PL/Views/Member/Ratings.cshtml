@@ -15,6 +15,7 @@
                                 <div class="d-flex justify-content-between">
                                     <strong>@r.RaterUser?.FullName</strong>
                                     <span class="text-warning">@(string.Concat(Enumerable.Repeat("★", r.Rating1)) + string.Concat(Enumerable.Repeat("☆", 5 - r.Rating1)))</span>
+                                    <form asp-action="ReportReview" method="post" class="d-inline ms-2">@Html.AntiForgeryToken()<input type="hidden" name="ratingId" value="@r.RatingId" /><input type="hidden" name="reason" value="Abusive" /><button class="btn btn-sm btn-link text-danger p-0" title="Report"><i class="fas fa-flag"></i></button></form>
                                 </div>
                                 @if (!string.IsNullOrWhiteSpace(r.Comment)) { <div class="text-muted small">@r.Comment</div> }
                                 <div class="text-muted" style="font-size:.75rem;">booking #@r.BookingId • @r.CreatedAt.ToString("yyyy-MM-dd")</div>

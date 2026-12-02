@@ -463,6 +463,25 @@ public async Task<IActionResult> RejectBooking(int id, string? reason)
     }
 
 [HttpPost, ValidateAntiForgeryToken]
+public async Task<IActionResult> ReportNoShow(int id, string evidenceUrl, string? note)
+    {
+        var result = await _reservations.ReportNoShowAsync(id, CurrentUserId, evidenceUrl, note);
+        TempData[result.Success ? "Success" : "Error"] = result.Success
+            ? "No-show reported — the librarian will review the evidence."
+            : "Could not file the report.";
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+[HttpPost, ValidateAntiForgeryToken]
+public async Task<IActionResult> ReportReview(int ratingId, string reason, string? description)
+    {
+        var (ok, err) = await _reviews.ReportReviewAsync(ratingId, CurrentUserId, reason, description);
+        TempData[ok ? "Success" : "Error"] = ok ? "Review reported — the librarian will review it."
+            : err == "DUPLICATE" ? "You already reported this review." : "Could not report the review.";
+        return RedirectToAction(nameof(Ratings));
+    }
+
+[HttpPost, ValidateAntiForgeryToken]
 public async Task<IActionResult> ReportDamage(int id, string? description, IFormFile? photo)
     {
         var uid = CurrentUserId;
