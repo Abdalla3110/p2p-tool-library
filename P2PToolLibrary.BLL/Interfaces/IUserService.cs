@@ -32,6 +32,7 @@ public interface IUserService
     // library admin: users, KYC, suspensions
     Task<List<User>> GetUsersForKycAsync(string? kyc);
     Task ReviewKycAsync(int userId, bool approve, int reviewerUserId);
+    Task<(bool Ok, string? Error, string? FilePath, string? ContentType)> GetKycImageAsync(int targetUserId, string type, int requesterUserId, bool requesterIsAdmin);
     Task<List<UserSuspension>> GetSuspensionsAsync();
     Task<List<User>> GetActiveUsersAsync();
     Task<string?> SuspendUserAsync(int userId, SuspensionReasonEnum reason, string? description, int? days, int staffUserId);

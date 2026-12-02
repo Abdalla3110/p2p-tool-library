@@ -227,6 +227,15 @@ public class LibraryController : Controller
         return RedirectToAction(nameof(Users));
     }
 
+    /// <summary>Serves a private KYC image — only the assigned zone librarian or admin.</summary>
+    [HttpGet]
+    public async Task<IActionResult> KycImage(int userId, string type)
+    {
+        var (ok, err, path, contentType) = await _users.GetKycImageAsync(userId, type, CurrentUserId, IsAdmin);
+        if (!ok || path is null) return NotFound();
+        return PhysicalFile(path, contentType!);
+    }
+
     /* ---------------- Bookings (all) ---------------- */
 
     public async Task<IActionResult> Bookings(string? status)

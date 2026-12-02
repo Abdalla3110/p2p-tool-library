@@ -43,12 +43,13 @@ public class UserService : IUserService
     {
         if (file.Length == 0 || !KycImageExts.Contains(Path.GetExtension(file.FileName).ToLowerInvariant()))
             return null;
-        var dir = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "uploads", "kyc", userId.ToString());
+        // KYC images are private — stored outside wwwroot, served only via the secured Library/KycImage endpoint
+        var dir = Path.Combine(Directory.GetCurrentDirectory(), "App_Data", "kyc", userId.ToString());
         Directory.CreateDirectory(dir);
         var fname = $"{prefix}-{Guid.NewGuid():N}{Path.GetExtension(file.FileName)}";
         await using (var fs = File.Create(Path.Combine(dir, fname)))
             await file.CopyToAsync(fs);
-        return $"/uploads/kyc/{userId}/{fname}";
+        return $"App_Data/kyc/{userId}/{fname}";
     }
 
     public async Task<(bool Ok, string? Error)> ChangePasswordAsync(int userId, string currentPassword, string newPassword)
@@ -147,6 +148,48 @@ public class UserService : IUserService
             && Enum.TryParse<KycStatusEnum>(kyc, out var kycStatus))
             q = q.Where(u => u.KycStatus == kycStatus);
         return await q.OrderByDescending(u => u.JoinedAt).Take(200).ToListAsync();
+    }
+
+    /// <summary>
+    /// Resolve a private KYC image for the assigned zone librarian (or admin) only.
+    /// Files live in App_Data/kyc outside wwwroot — never publicly reachable.
+    /// </summary>
+    public async Task<(bool Ok, string? Error, string? FilePath, string? ContentType)> GetKycImageAsync(
+        int targetUserId, string type, int requesterUserId, bool requesterIsAdmin)
+    {
+        var target = await _db.Users.Include(u => u.Zone).FirstOrDefaultAsync(u => u.UserId == targetUserId);
+        if (target is null) return (false, "NOT_FOUND", null, null);
+
+        var allowed = requesterIsAdmin ||
+            (target.Zone?.LibrarianUserId == requesterUserId);
+        if (!allowed) return (false, "FORBIDDEN", null, null);
+
+        var stored = type switch
+        {
+            "id" => target.KycIdPhotoUrl,
+            "selfie" => target.KycSelfiePhotoUrl,
+            _ => null
+        };
+        if (string.IsNullOrEmpty(stored)) return (false, "NOT_FOUND", null, null);
+
+        // stored format: App_Data/kyc/{userId}/{file} — validate strictly
+        var prefix = $"App_Data/kyc/{targetUserId}/";
+        if (!stored.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || stored.Contains(".."))
+            return (false, "NOT_FOUND", null, null);
+
+        var physical = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), stored.Replace('/', Path.DirectorySeparatorChar)));
+        var root = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), "App_Data", "kyc"));
+        if (!physical.StartsWith(root, StringComparison.OrdinalIgnoreCase) || !File.Exists(physical))
+            return (false, "NOT_FOUND", null, null);
+
+        var ext = Path.GetExtension(physical).ToLowerInvariant();
+        var contentType = ext switch
+        {
+            ".png" => "image/png",
+            ".webp" => "image/webp",
+            _ => "image/jpeg"
+        };
+        return (true, null, physical, contentType);
     }
 
     public async Task ReviewKycAsync(int userId, bool approve, int reviewerUserId)
