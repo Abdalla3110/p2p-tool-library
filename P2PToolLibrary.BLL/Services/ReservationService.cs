@@ -437,6 +437,32 @@ public class ReservationService : IReservationService
         return new BookingResult { Success = true, Booking = booking };
     }
 
+    /// <summary>Either party ends the rental early — return date moves to today, QR return flow proceeds normally.</summary>
+    public async Task<BookingResult> EndRentalEarlyAsync(int bookingId, int userId)
+    {
+        var b = await _db.Bookings.FirstOrDefaultAsync(x => x.BookingId == bookingId);
+        if (b is null) return new BookingResult { Error = "NOT_FOUND" };
+        if (b.BorrowerUserId != userId && b.LenderUserId != userId)
+            return new BookingResult { Error = "FORBIDDEN" };
+        if (b.Status != BookingStatusEnum.Active)
+            return new BookingResult { Error = "INVALID_STATE", Booking = b };
+
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        if (b.ReturnDate <= today) return new BookingResult { Error = "ALREADY_DUE", Booking = b };
+
+        b.ReturnDate = today;
+        b.UpdatedAt = DateTime.UtcNow;
+        var otherId = b.BorrowerUserId == userId ? b.LenderUserId : b.BorrowerUserId;
+        _db.Notifications.Add(new Notification
+        {
+            UserId = otherId, Type = "Booking", Title = "Rental ended early",
+            Message = $"The other party ended booking #{b.BookingId} early — return is due today.",
+            Priority = NotificationPriorityEnum.High, CreatedAt = DateTime.UtcNow,
+        });
+        await _db.SaveChangesAsync();
+        return new BookingResult { Success = true, Booking = b };
+    }
+
     public async Task<BookingResult> ReportNoShowAsync(int bookingId, int reporterUserId, string evidenceUrl, string? note)
     {
         var booking = await _db.Bookings.Include(b => b.Tool)

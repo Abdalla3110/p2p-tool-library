@@ -527,6 +527,18 @@ public async Task<IActionResult> DamageComment(int id, string body)
     }
 
 [HttpPost, ValidateAntiForgeryToken]
+public async Task<IActionResult> EndRentalEarly(int id)
+    {
+        var r = await _reservations.EndRentalEarlyAsync(id, CurrentUserId);
+        TempData[r.Success ? "Success" : "Error"] = r.Success
+            ? "Rental ended — return is due today."
+            : r.Error == "INVALID_STATE" ? "Only an active rental can be ended early."
+            : r.Error == "ALREADY_DUE" ? "The return date has already arrived."
+            : "Could not end the rental.";
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+[HttpPost, ValidateAntiForgeryToken]
 public async Task<IActionResult> InspectReturn(int id, bool intact, string? note)
     {
         var (ok, err) = await _librarian.OwnerInspectReturnAsync(id, CurrentUserId, intact, note);

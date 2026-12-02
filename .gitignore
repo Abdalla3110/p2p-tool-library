@@ -14,3 +14,4 @@ logs/
 # User-uploaded files
 wwwroot/uploads/
 .freebuff/
+.vs/

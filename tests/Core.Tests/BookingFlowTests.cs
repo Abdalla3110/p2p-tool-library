@@ -201,3 +201,4 @@ public class BookingFlowTests
         Assert.Equal(1000m, (await db.Users.FindAsync(2))!.WalletBalance);
     }
 }
+

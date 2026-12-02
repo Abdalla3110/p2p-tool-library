@@ -20,6 +20,7 @@ public interface IReservationService
     Task<BookingResult> PayBookingAsync(int bookingId, int userId, Func<int, string> bookingUrlFactory);
     Task<BookingResult> CancelBookingAsync(int bookingId, int userId);
     Task<BookingResult> RescheduleBookingAsync(int bookingId, int userId, DateTime pickupDate, DateTime returnDate);
+    Task<BookingResult> EndRentalEarlyAsync(int bookingId, int userId);
     Task<BookingResult> ReportNoShowAsync(int bookingId, int reporterUserId, string evidenceUrl, string? note);
 
     // expiry helpers for background jobs

@@ -106,6 +106,13 @@
             </div>
         }
 
+        @if (Model.Booking.Status == BookingStatusEnum.Active)
+        {
+            <form asp-action="EndRentalEarly" asp-route-id="@Model.Booking.BookingId" method="post" class="d-inline" onsubmit="return confirm('End this rental early? Return will be due today.')">
+                @Html.AntiForgeryToken()
+                <button class="btn btn-outline-warning btn-sm"><i class="fas fa-stop-circle"></i> End rental early</button>
+            </form>
+        }
         @if (Model.Booking.Status == BookingStatusEnum.Returned && Model.Booking.LenderUserId == int.Parse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value))
         {
             <div class="card shadow-sm mb-4 border-success">
