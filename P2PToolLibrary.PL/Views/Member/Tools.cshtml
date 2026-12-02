@@ -47,6 +47,7 @@
                                     <td>
                                         <a asp-controller="Home" asp-action="Details" asp-route-id="@t.ToolId" class="btn btn-sm btn-outline-primary">View</a>
                                         <a asp-action="ToolEdit" asp-route-id="@t.ToolId" class="btn btn-sm btn-outline-secondary">Edit</a>
+                                        <form asp-action="ToolDelete" asp-route-id="@t.ToolId" method="post" class="d-inline" onsubmit="return confirm('Remove this tool? It cannot be recovered.')">@Html.AntiForgeryToken()<button class="btn btn-sm btn-outline-danger">Delete</button></form>
                                     </td>
                                 </tr>
                             }

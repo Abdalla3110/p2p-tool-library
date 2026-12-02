@@ -21,6 +21,7 @@ public interface IToolService
 
     // library approval
     Task<List<Tool>> GetToolsForApprovalAsync(string? status);
+    Task<(bool Ok, string? Error)> DeleteToolAsync(int toolId, int ownerId);
     Task ApproveToolAsync(int toolId);
     Task RejectToolAsync(int toolId);
 }

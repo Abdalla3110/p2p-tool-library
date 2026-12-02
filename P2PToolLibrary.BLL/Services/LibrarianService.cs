@@ -156,14 +156,25 @@ public class LibrarianService : ILibrarianService
             else if (h.Type == HandoverTypeEnum.Return && h.Booking.Status == BookingStatusEnum.Active)
             {
                 var conditionOk = matchesListing && accessories && noDamage;
+                // librarian override: Verified return → Returned only; escrow stays Held
+                // until the OWNER inspects (same rule as party QR scan). Failed checklist → Disputed.
                 h.Booking.Status = conditionOk ? BookingStatusEnum.Returned : BookingStatusEnum.Disputed;
                 h.Booking.ReturnedAt = now;
                 h.Booking.UpdatedAt = now;
                 if (h.Tool is not null)
                     h.Tool.Status = conditionOk ? ToolStatusEnum.Available : ToolStatusEnum.Locked;
-
-                if (conditionOk)
-                    await ReleaseEscrowAsync(h.Booking, now);
+                if (!conditionOk)
+                {
+                    _db.Disputes.Add(new Dispute
+                    {
+                        BookingId = h.Booking.BookingId, ToolId = h.Booking.ToolId,
+                        ReportedByUserId = h.Booking.LenderUserId, AgainstUserId = h.Booking.BorrowerUserId,
+                        AgainstType = "User", Type = DisputeTypeEnum.Damage,
+                        Description = "Librarian handover verification failed the condition checklist.",
+                        DepositAtRisk = h.Booking.DepositAmount, Status = DisputeStatusEnum.Open,
+                        OpenedAt = now, CreatedAt = now, UpdatedAt = now,
+                    });
+                }
 
                 var pendingRefs = await _db.Referrals
                     .Where(r => r.ReferredUserId == h.Booking.BorrowerUserId && r.Status == ReferralStatusEnum.Pending)

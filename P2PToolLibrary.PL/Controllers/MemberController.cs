@@ -127,6 +127,16 @@ public async Task<IActionResult> ToolEdit(int id)
     }
 
 [HttpPost, ValidateAntiForgeryToken]
+public async Task<IActionResult> ToolDelete(int id)
+    {
+        var (ok, err) = await _tools.DeleteToolAsync(id, CurrentUserId);
+        TempData[ok ? "Success" : "Error"] = ok ? "Tool removed."
+            : err == "ACTIVE_BOOKINGS" ? "Cannot remove — this tool has active bookings."
+            : "Tool not found.";
+        return RedirectToAction(nameof(Tools));
+    }
+
+[HttpPost, ValidateAntiForgeryToken]
 public async Task<IActionResult> ToolSave(ToolFormViewModel m, List<IFormFile>? Photos)
     {
         if (!ModelState.IsValid)

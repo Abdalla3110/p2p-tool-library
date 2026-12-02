@@ -173,6 +173,23 @@ public class ToolService : IToolService
         return await q.OrderByDescending(t => t.CreatedAt).Take(200).ToListAsync();
     }
 
+    /// <summary>Soft-delete a tool — blocked while it has live bookings.</summary>
+    public async Task<(bool Ok, string? Error)> DeleteToolAsync(int toolId, int ownerId)
+    {
+        var t = await _db.Tools.FirstOrDefaultAsync(x => x.ToolId == toolId && x.OwnerUserId == ownerId);
+        if (t is null) return (false, "NOT_FOUND");
+        var live = await _db.Bookings.AnyAsync(b => b.ToolId == toolId &&
+            (b.Status == BookingStatusEnum.Pending || b.Status == BookingStatusEnum.Approved ||
+             b.Status == BookingStatusEnum.Paid || b.Status == BookingStatusEnum.Active ||
+             b.Status == BookingStatusEnum.Returned || b.Status == BookingStatusEnum.Disputed));
+        if (live) return (false, "ACTIVE_BOOKINGS");
+        t.IsActive = false;
+        t.Status = ToolStatusEnum.Locked;
+        t.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        return (true, null);
+    }
+
     public async Task ApproveToolAsync(int toolId)
     {
         var t = await _db.Tools.FindAsync(toolId);
