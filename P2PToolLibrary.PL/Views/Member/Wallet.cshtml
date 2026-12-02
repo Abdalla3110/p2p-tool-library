@@ -26,6 +26,17 @@
                 </div>
                 <div class="card shadow-sm mt-3">
                     <div class="card-body">
+                        <h2 class="h6">Withdraw</h2>
+                        <form asp-action="Withdraw" method="post" class="d-flex gap-2">
+                            @Html.AntiForgeryToken()
+                            <input type="number" name="amount" class="form-control" min="1" step="0.01" placeholder="Amount (EGP)" required />
+                            <button class="btn btn-outline-primary text-nowrap"><i class="fas fa-money-bill-wave"></i> Withdraw</button>
+                        </form>
+                        <div class="text-muted" style="font-size:.75rem;">Only your available balance can be withdrawn — escrow-held deposits and outstanding debt are excluded, and debt is settled first.</div>
+                    </div>
+                </div>
+                <div class="card shadow-sm mt-3">
+                    <div class="card-body">
                         <h2 class="h6">Quick actions</h2>
                         <a asp-action="Bookings" class="btn btn-outline-primary btn-sm w-100 mb-2">My bookings</a>
                         <a asp-action="Tools" class="btn btn-outline-primary btn-sm w-100">My tools</a>

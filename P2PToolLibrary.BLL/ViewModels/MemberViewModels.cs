@@ -98,17 +98,11 @@ public class ToolFormViewModel
     [Required]
     public ToolConditionEnum Condition { get; set; } = ToolConditionEnum.Good;
 
-    [Range(0, 100000)]
-    public decimal PricePerHour { get; set; }
 
     [Range(0.01, 100000)]
     public decimal PricePerDay { get; set; }
 
-    [Range(0, 1000000)]
-    public decimal? PricePerWeek { get; set; }
 
-    [Range(0, 1000000)]
-    public decimal DepositAmount { get; set; }
 
     [Range(0, 100)]
     public decimal InsurancePercentage { get; set; } = 5;
@@ -116,13 +110,18 @@ public class ToolFormViewModel
     [Range(1, 90)]
     public int MaxBorrowDays { get; set; } = 7;
 
-    [Range(0, 168)]
-    public int CleaningBufferHours { get; set; } = 10;
 
     [Range(0, 100)]
     public int? BatteryHealthPercentage { get; set; }
 
     public DateOnly? WarrantyExpiryDate { get; set; }
+
+    [Range(0, 10000000)]
+    public decimal? EstimatedValue { get; set; }
+
+    public double? LocationLat { get; set; }
+
+    public double? LocationLong { get; set; }
 
     public bool IsHighValue { get; set; }
 
@@ -135,15 +134,14 @@ public class ToolFormViewModel
         CategoryId = t.CategoryId,
         ZoneId = t.ZoneId,
         Condition = t.Condition,
-        PricePerHour = t.PricePerHour,
         PricePerDay = t.PricePerDay,
-        PricePerWeek = t.PricePerWeek,
-        DepositAmount = t.DepositAmount,
         InsurancePercentage = t.InsurancePercentage,
         MaxBorrowDays = t.MaxBorrowDays,
-        CleaningBufferHours = t.CleaningBufferHours,
         BatteryHealthPercentage = t.BatteryHealthPercentage,
         WarrantyExpiryDate = t.WarrantyExpiryDate,
+        EstimatedValue = t.EstimatedValue,
+        LocationLat = t.LocationLat,
+        LocationLong = t.LocationLong,
         IsHighValue = t.IsHighValue,
     };
 }

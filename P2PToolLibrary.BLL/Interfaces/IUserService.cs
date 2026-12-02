@@ -23,6 +23,7 @@ public interface IUserService
     Task<string?> SaveKycPhotoAsync(int userId, IFormFile file, string prefix);
     Task<(bool Ok, string? Error)> ChangePasswordAsync(int userId, string currentPassword, string newPassword);
     Task<decimal> TopUpAsync(int userId, decimal amount);
+    Task<(bool Ok, string? Error, decimal PaidOut, decimal DebtSettled)> WithdrawAsync(int userId, decimal amount);
     Task<(List<Rating> Ratings, double Average)> GetRatingsAsync(int userId);
     Task<(int Count, decimal Earned)?> GetReferralStatsAsync(int userId);
     Task<List<Referral>> GetReferralListAsync(int userId);

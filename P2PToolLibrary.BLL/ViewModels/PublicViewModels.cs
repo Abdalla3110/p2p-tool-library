@@ -16,10 +16,8 @@ public class ToolCardViewModel
     public bool IsHighValue { get; set; }
     public decimal RatingAverage { get; set; }
     public int ReviewCount { get; set; }
-    public decimal PricePerHour { get; set; }
     public decimal PricePerDay { get; set; }
-    public decimal? PricePerWeek { get; set; }
-    public decimal DepositAmount { get; set; }
+    public decimal? EstimatedValue { get; set; }
     public string OwnerName { get; set; } = string.Empty;
 
     public static ToolCardViewModel FromTool(Tool t) => new()
@@ -35,10 +33,8 @@ public class ToolCardViewModel
         IsHighValue = t.IsHighValue,
         RatingAverage = t.RatingAverage,
         ReviewCount = t.ReviewCount,
-        PricePerHour = t.PricePerHour,
         PricePerDay = t.PricePerDay,
-        PricePerWeek = t.PricePerWeek,
-        DepositAmount = t.DepositAmount,
+        EstimatedValue = t.EstimatedValue,
         OwnerName = t.OwnerUser?.FullName ?? string.Empty,
     };
 }
@@ -49,7 +45,6 @@ public class ToolDetailsViewModel
     public string Condition { get; set; } = string.Empty;
     public decimal InsurancePercentage { get; set; }
     public int MaxBorrowDays { get; set; }
-    public int CleaningBufferHours { get; set; }
     public int? BatteryHealthPercentage { get; set; }
     public DateOnly? WarrantyExpiryDate { get; set; }
     public DateOnly? SafetyCertificateExpiry { get; set; }

@@ -67,13 +67,12 @@ private static void ApplyForm(Tool t, ToolFormViewModel m)
         t.CategoryId = m.CategoryId;
         t.ZoneId = m.ZoneId;
         t.Condition = m.Condition;
-        t.PricePerHour = m.PricePerHour;
         t.PricePerDay = m.PricePerDay;
-        t.PricePerWeek = m.PricePerWeek;
-        t.DepositAmount = m.DepositAmount;
+        t.EstimatedValue = m.EstimatedValue;
+        t.LocationLat = m.LocationLat;
+        t.LocationLong = m.LocationLong;
         t.InsurancePercentage = m.InsurancePercentage;
         t.MaxBorrowDays = m.MaxBorrowDays;
-        t.CleaningBufferHours = m.CleaningBufferHours;
         t.BatteryHealthPercentage = m.BatteryHealthPercentage;
         t.WarrantyExpiryDate = m.WarrantyExpiryDate;
         t.IsHighValue = m.IsHighValue;
@@ -130,6 +129,14 @@ public async Task<IActionResult> ToolSave(ToolFormViewModel m, List<IFormFile>? 
     {
         if (!ModelState.IsValid)
         {
+            await LoadToolFormData();
+            return View("ToolForm", m);
+        }
+
+        var me = await _users.GetPublicProfileAsync(CurrentUserId);
+        if (me?.KycStatus != KycStatusEnum.Approved)
+        {
+            TempData["Error"] = "You must complete KYC verification before listing a tool.";
             await LoadToolFormData();
             return View("ToolForm", m);
         }
@@ -266,6 +273,29 @@ public async Task<IActionResult> TopUp(decimal amount)
         var balance = await _users.TopUpAsync(CurrentUserId, amount);
         if (balance == 0) return Forbid();
         TempData["Success"] = $"Wallet topped up by {amount:0.00} EGP.";
+        return RedirectToAction(nameof(Wallet));
+    }
+
+[HttpPost, ValidateAntiForgeryToken]
+public async Task<IActionResult> Withdraw(decimal amount)
+    {
+        var (ok, err, paidOut, debtSettled) = await _users.WithdrawAsync(CurrentUserId, amount);
+        if (!ok)
+        {
+            TempData["Error"] = err switch
+            {
+                "FROZEN" => "Your account is frozen — withdrawals are disabled.",
+                "SUSPENDED" => "Your account is suspended — withdrawals are disabled.",
+                "BAD_AMOUNT" => "Enter a valid amount.",
+                _ when err?.StartsWith("EXCEEDS:") == true => $"Only {err["EXCEEDS:".Length..]} EGP is available to withdraw.",
+                _ => "Withdrawal failed."
+            };
+        }
+        else
+        {
+            TempData["Success"] = $"Withdrawal of {paidOut + debtSettled:0.00} EGP processed" +
+                (debtSettled > 0 ? $" — {debtSettled:0.00} EGP applied to your outstanding debt first." : ".");
+        }
         return RedirectToAction(nameof(Wallet));
     }
 

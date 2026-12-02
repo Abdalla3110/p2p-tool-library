@@ -151,22 +151,16 @@
                         </div>
 
                         <div class="row g-2 mb-3">
-                            <div class="col-4">
-                                <div class="border rounded p-2 text-center h-100">
-                                    <div class="fw-bold">Hourly</div>
-                                    <div>@Model.Card.PricePerHour.ToString("0") EGP</div>
-                                </div>
-                            </div>
-                            <div class="col-4">
+                            <div class="col-6">
                                 <div class="border rounded p-2 text-center h-100 bg-light">
                                     <div class="fw-bold">Daily</div>
                                     <div class="text-primary fw-bold">@Model.Card.PricePerDay.ToString("0") EGP</div>
                                 </div>
                             </div>
-                            <div class="col-4">
+                            <div class="col-6">
                                 <div class="border rounded p-2 text-center h-100">
-                                    <div class="fw-bold">Weekly</div>
-                                    <div>@(Model.Card.PricePerWeek?.ToString("0") ?? "—") EGP</div>
+                                    <div class="fw-bold">Est. value</div>
+                                    <div>@(Model.Card.EstimatedValue?.ToString("0") ?? "—") EGP</div>
                                 </div>
                             </div>
                         </div>
@@ -174,7 +168,7 @@
                         <div class="list-group mb-3">
                             <div class="list-group-item d-flex justify-content-between align-items-center">
                                 <span><i class="fas fa-shield-alt text-primary me-2"></i>Deposit</span>
-                                <strong>@Model.Card.DepositAmount.ToString("0") EGP</strong>
+                                <strong>30% of estimated value (charged at booking)</strong>
                             </div>
                             <div class="list-group-item d-flex justify-content-between align-items-center">
                                 <span><i class="fas fa-file-invoice text-primary me-2"></i>Insurance</span>

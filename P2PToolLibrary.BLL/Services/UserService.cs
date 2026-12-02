@@ -107,6 +107,62 @@ public class UserService : IUserService
         return user.WalletBalance;
     }
 
+    /// <summary>
+    /// Withdraw available balance only: wallet minus debt minus escrow-held deposits.
+    /// Frozen/suspended users cannot withdraw. Outstanding debt is settled first.
+    /// </summary>
+    public async Task<(bool Ok, string? Error, decimal PaidOut, decimal DebtSettled)> WithdrawAsync(int userId, decimal amount)
+    {
+        var user = await _db.Users.FindAsync(userId);
+        if (user is null) return (false, "NOT_FOUND", 0, 0);
+        if (user.IsFrozen) return (false, "FROZEN", 0, 0);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var suspended = await _db.UserSuspensions.AnyAsync(s =>
+            s.UserId == userId && s.Status == SuspensionStatusEnum.Active &&
+            (s.EndDate == null || s.EndDate >= today));
+        if (suspended) return (false, "SUSPENDED", 0, 0);
+        if (amount <= 0) return (false, "BAD_AMOUNT", 0, 0);
+
+        var held = await _db.Deposits
+            .Where(d => d.Status == DepositStatusEnum.Held && d.Booking.BorrowerUserId == userId)
+            .SumAsync(d => (decimal?)d.Amount) ?? 0m;
+        var available = user.WalletBalance - user.DebtBalance - held;
+        if (amount > available)
+            return (false, $"EXCEEDS:{available:0.00}", 0, 0);
+
+        var now = DateTime.UtcNow;
+        var debtSettled = Math.Min(amount, user.DebtBalance);
+        if (debtSettled > 0)
+        {
+            var debts = await _db.Debts
+                .Where(d => d.UserId == userId && d.Status == DebtStatusEnum.Active)
+                .OrderBy(d => d.DeadlineAt).ToListAsync();
+            var remaining = debtSettled;
+            foreach (var debt in debts)
+            {
+                if (remaining <= 0) break;
+                var pay = Math.Min(remaining, debt.Amount);
+                debt.Amount -= pay;
+                remaining -= pay;
+                if (debt.Amount <= 0) { debt.Status = DebtStatusEnum.Paid; debt.PaidAt = now; }
+            }
+            user.DebtBalance -= debtSettled;
+        }
+
+        var paidOut = amount - debtSettled;
+        user.WalletBalance -= amount;
+        _db.Transactions.Add(new Transaction
+        {
+            UserId = userId, Type = TransactionTypeEnum.Payment, Amount = -amount,
+            BalanceAfter = user.WalletBalance, Status = TransactionStatusEnum.Completed,
+            Description = $"Wallet withdrawal — {paidOut:0.00} paid out" +
+                (debtSettled > 0 ? $", {debtSettled:0.00} applied to debt" : ""),
+            Reference = $"WDR-{Guid.NewGuid():N}"[..12], CreatedAt = now,
+        });
+        await _db.SaveChangesAsync();
+        return (true, null, paidOut, debtSettled);
+    }
+
     public async Task<(List<Rating> Ratings, double Average)> GetRatingsAsync(int userId)
     {
         var ratings = await _db.Ratings

@@ -88,7 +88,6 @@ public class ToolService : IToolService
             Condition = tool.Condition.ToString(),
             InsurancePercentage = tool.InsurancePercentage,
             MaxBorrowDays = tool.MaxBorrowDays,
-            CleaningBufferHours = tool.CleaningBufferHours,
             BatteryHealthPercentage = tool.BatteryHealthPercentage,
             WarrantyExpiryDate = tool.WarrantyExpiryDate,
             SafetyCertificateExpiry = tool.SafetyCertificateExpiry,
@@ -196,13 +195,12 @@ public class ToolService : IToolService
         t.CategoryId = m.CategoryId;
         t.ZoneId = m.ZoneId;
         t.Condition = m.Condition;
-        t.PricePerHour = m.PricePerHour;
         t.PricePerDay = m.PricePerDay;
-        t.PricePerWeek = m.PricePerWeek;
-        t.DepositAmount = m.DepositAmount;
+        t.EstimatedValue = m.EstimatedValue;
+        t.LocationLat = m.LocationLat;
+        t.LocationLong = m.LocationLong;
         t.InsurancePercentage = m.InsurancePercentage;
         t.MaxBorrowDays = m.MaxBorrowDays;
-        t.CleaningBufferHours = m.CleaningBufferHours;
         t.BatteryHealthPercentage = m.BatteryHealthPercentage;
         t.WarrantyExpiryDate = m.WarrantyExpiryDate;
         t.IsHighValue = m.IsHighValue;
