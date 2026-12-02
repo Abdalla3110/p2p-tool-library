@@ -96,6 +96,8 @@ public class BookingDetailsViewModel
     public User Borrower { get; set; } = null!;
     public User Lender { get; set; } = null!;
     public bool CanCancel { get; set; }
+    public bool CanApprove { get; set; }
+    public bool CanPay { get; set; }
     public bool HasRated { get; set; }
     public List<Handover> Handovers { get; set; } = new();
 }

@@ -307,6 +307,10 @@ public async Task<IActionResult> BookTool(int toolId, DateTime pickupDate, DateT
             _ when result.Error.StartsWith("MAX_DAYS:") => RedirectWithError(back, $"This tool can be borrowed for at most {result.Error["MAX_DAYS:".Length..]} days."),
             "CONFLICT" => RedirectWithError(back, "These dates are already booked. Please choose different dates."),
             "UNAVAILABLE" => RedirectWithError(back, "The tool is marked unavailable during these dates."),
+            "KYC_REQUIRED" => RedirectWithError(back, "You must complete KYC verification before booking tools."),
+            "FROZEN" => RedirectWithError(back, "Your account is frozen — you cannot create new bookings."),
+            "SUSPENDED" => RedirectWithError(back, "Your account is suspended — you cannot create new bookings."),
+            "START_IN_PAST" => RedirectWithError(back, "The pickup date must be in the future."),
             "RACE" => RedirectWithError(back, "These dates were just taken by another booking. Please choose different dates."),
             _ => RedirectWithError(back, "Could not create the booking."),
         };
@@ -331,7 +335,9 @@ public async Task<IActionResult> Details(int id)
             Tool = booking.Tool,
             Borrower = booking.BorrowerUser,
             Lender = booking.LenderUser,
-            CanCancel = isParty && booking.Status is BookingStatusEnum.Pending or BookingStatusEnum.Approved or BookingStatusEnum.Approved,
+            CanCancel = isParty && booking.Status is BookingStatusEnum.Pending or BookingStatusEnum.Approved or BookingStatusEnum.Paid,
+            CanApprove = uid == booking.LenderUserId && booking.Status == BookingStatusEnum.Pending,
+            CanPay = uid == booking.BorrowerUserId && booking.Status == BookingStatusEnum.Approved,
             HasRated = hasRated,
             Handovers = booking.Handovers.OrderBy(h => h.Type).ToList(),
         });
@@ -353,7 +359,7 @@ public async Task<IActionResult> Checkout(int id)
         var booking = await _reservations.GetBookingForCheckoutAsync(id);
         if (booking is null) return NotFound();
         if (booking.BorrowerUserId != CurrentUserId) return Forbid();
-        if (booking.Status is not (BookingStatusEnum.Pending or BookingStatusEnum.Approved))
+        if (booking.Status != BookingStatusEnum.Approved)
             return RedirectToAction(nameof(Details), new { id });
 
         ViewBag.Wallet = await _users.GetWalletBalanceAsync(CurrentUserId);
@@ -398,8 +404,30 @@ public async Task<IActionResult> Pay(int id)
             case "INSUFFICIENT_FUNDS":
                 TempData["Error"] = $"Insufficient wallet balance — you need {(result.Booking!.FinalAmountDue + result.Booking.DepositAmount):0.00} EGP (rental + deposit). Top up your wallet to complete payment.";
                 break;
+            case "NOT_APPROVED": TempData["Error"] = "This booking is not approved for payment."; break;
+            case "PAYMENT_EXPIRED": TempData["Error"] = "The payment deadline has passed — this booking expired."; break;
+            case "CONFLICT": TempData["Error"] = "These dates are no longer available — the owner will be notified."; break;
         }
         if (result.Success) TempData["Success"] = "Payment completed — booking confirmed.";
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+[HttpPost, ValidateAntiForgeryToken]
+public async Task<IActionResult> ApproveBooking(int id)
+    {
+        var result = await _reservations.OwnerApproveAsync(id, CurrentUserId,
+            bid => Url.Action("Details", "Member", new { id = bid })!);
+        if (result.Success) TempData["Success"] = "Request approved — the borrower has 12 hours to pay.";
+        else if (result.Error == "CONFLICT") TempData["Error"] = "These dates conflict with another approved booking.";
+        else TempData["Error"] = "Could not approve this request.";
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+[HttpPost, ValidateAntiForgeryToken]
+public async Task<IActionResult> RejectBooking(int id, string? reason)
+    {
+        var result = await _reservations.OwnerRejectAsync(id, CurrentUserId, reason);
+        if (result.Success) TempData["Success"] = "Request rejected.";
         return RedirectToAction(nameof(Details), new { id });
     }
 

@@ -5,7 +5,10 @@
     <div class="container" style="max-width: 860px;">
         <div class="d-flex justify-content-between align-items-center mb-4">
             <h1 class="h3 mb-0"><i class="fas fa-calendar-check text-primary me-2"></i>Booking #@Model.Booking.BookingId</h1>
-            <span class="badge fs-6 @(Model.Booking.Status == BookingStatusEnum.Completed ? "text-bg-success" : Model.Booking.Status == BookingStatusEnum.Cancelled ? "text-bg-danger" : "text-bg-warning text-dark")">@Model.Booking.Status</span>
+            <span class="badge fs-6 @(Model.Booking.Status is BookingStatusEnum.Completed or BookingStatusEnum.Returned ? "text-bg-success" :
+            Model.Booking.Status is BookingStatusEnum.Cancelled or BookingStatusEnum.Rejected or BookingStatusEnum.Expired ? "text-bg-danger" :
+            Model.Booking.Status is BookingStatusEnum.Paid or BookingStatusEnum.Active ? "text-bg-info" :
+            Model.Booking.Status is BookingStatusEnum.Approved ? "text-bg-primary" : "text-bg-warning text-dark")">@Model.Booking.Status</span>
         </div>
 
         <div class="card shadow-sm mb-4">
@@ -49,7 +52,7 @@
         @if (TempData["Success"] is string ok) { <div class="alert alert-success">@ok</div> }
         @if (TempData["Error"] is string err2) { <div class="alert alert-danger">@err2</div> }
 
-        @if (Model.Handovers.Count > 0 && Model.Booking.Status is BookingStatusEnum.Approved or BookingStatusEnum.Approved or BookingStatusEnum.Active or BookingStatusEnum.Completed)
+        @if (Model.Handovers.Count > 0 && Model.Booking.Status is BookingStatusEnum.Paid or BookingStatusEnum.Active or BookingStatusEnum.Returned or BookingStatusEnum.Completed or BookingStatusEnum.Disputed)
         {
             <div class="card shadow-sm mb-4">
                 <div class="card-header bg-white"><h2 class="h6 mb-0"><i class="fas fa-qrcode text-primary me-2"></i>Handover codes</h2></div>
@@ -78,11 +81,27 @@
             </div>
         }
 
-        @if (Model.Booking.Status == BookingStatusEnum.Pending && Model.Booking.BorrowerUserId == int.Parse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value))
+        @if (Model.CanPay)
         {
-            <a asp-action="Checkout" asp-route-id="@Model.Booking.BookingId" class="btn btn-success"><i class="fas fa-credit-card"></i> Pay @Model.Booking.FinalAmountDue.ToString("0.00") EGP</a>
+            <a asp-action="Checkout" asp-route-id="@Model.Booking.BookingId" class="btn btn-success"><i class="fas fa-credit-card"></i> Pay @((Model.Booking.FinalAmountDue + Model.Booking.DepositAmount).ToString("0.00")) EGP</a>
         }
 
+        @if (Model.CanApprove)
+        {
+            <div class="d-flex gap-2 mb-2">
+                <form asp-action="ApproveBooking" asp-route-id="@Model.Booking.BookingId" method="post">
+                    <button type="submit" class="btn btn-success"><i class="fas fa-check"></i> Approve request</button>
+                </form>
+                <form asp-action="RejectBooking" asp-route-id="@Model.Booking.BookingId" method="post" class="d-flex gap-2">
+                    <input name="reason" class="form-control form-control-sm" placeholder="Reason (optional)" />
+                    <button type="submit" class="btn btn-outline-danger"><i class="fas fa-times"></i> Reject</button>
+                </form>
+            </div>
+        }
+        @if (Model.Booking.Status == BookingStatusEnum.Approved && Model.Booking.PaymentDeadlineAt.HasValue)
+        {
+            <div class="alert alert-info py-2 small"><i class="fas fa-clock me-1"></i>Payment deadline: @Model.Booking.PaymentDeadlineAt.Value.ToString("yyyy-MM-dd HH:mm") UTC (@Model.Booking.BorrowerUser.FullName must pay rental + deposit)</div>
+        }
         @if (Model.CanCancel)
         {
             <form asp-action="Cancel" asp-route-id="@Model.Booking.BookingId" method="post" onsubmit="return confirm('Cancel this booking?');">
@@ -95,7 +114,7 @@
             <div class="alert alert-info"><i class="fas fa-info-circle me-2"></i>Payment and handover steps will appear here once the booking is confirmed.</div>
         }
 
-        @if (Model.Booking.Status is BookingStatusEnum.Active or BookingStatusEnum.Completed or BookingStatusEnum.Approved)
+        @if (Model.Booking.Status is BookingStatusEnum.Paid or BookingStatusEnum.Active or BookingStatusEnum.Returned or BookingStatusEnum.Completed or BookingStatusEnum.Disputed)
         {
             var isParty = Model.Booking.BorrowerUserId == int.Parse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value)
                        || Model.Booking.LenderUserId == int.Parse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value);
@@ -108,7 +127,7 @@
             }
         }
 
-        @if (Model.Booking.Status is BookingStatusEnum.Pending or BookingStatusEnum.Approved or BookingStatusEnum.Approved or BookingStatusEnum.Active && Model.Booking.BorrowerUserId == int.Parse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value))
+        @if (Model.Booking.Status is BookingStatusEnum.Pending or BookingStatusEnum.Approved or BookingStatusEnum.Paid && Model.Booking.BorrowerUserId == int.Parse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value))
         {
             <div class="card shadow-sm mt-4">
                 <div class="card-header bg-white"><h2 class="h6 mb-0"><i class="fas fa-calendar-day text-primary me-1"></i>Reschedule</h2></div>
@@ -123,7 +142,7 @@
             </div>
         }
 
-        @if (Model.Booking.Status == BookingStatusEnum.Active || Model.Booking.Status == BookingStatusEnum.Completed)
+        @if (Model.Booking.Status == BookingStatusEnum.Active || Model.Booking.Status == BookingStatusEnum.Returned || Model.Booking.Status == BookingStatusEnum.Completed)
         {
             <div class="card shadow-sm mt-4">
                 <div class="card-header bg-white"><h2 class="h6 mb-0"><i class="fas fa-exclamation-triangle text-warning me-1"></i>Report a problem</h2></div>
