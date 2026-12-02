@@ -180,7 +180,7 @@ public async Task<IActionResult> Login(LoginViewModel model)
         {
             "Admin" => RedirectToAction("Index", "Admin"),
             "Librarian" => RedirectToAction("Index", "Library"),
-            "Technician" => RedirectToAction("Index", "Maintenance"),
+            "Technician" => RedirectToAction("Index", "Home"),
             _ => RedirectToAction("Index", "Member"),
         };
     }

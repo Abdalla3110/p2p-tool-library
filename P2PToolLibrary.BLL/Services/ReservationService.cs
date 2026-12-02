@@ -1,12 +1,19 @@
 using BLL.Interfaces;
 using DAL.Data;
 using DAL.Models.Entities;
+using DAL.Models.Entities.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace BLL.Services;
 
 public class ReservationService : IReservationService
 {
+    private static readonly BookingStatusEnum[] BlockingStatuses =
+    {
+        BookingStatusEnum.Approved, BookingStatusEnum.Paid, BookingStatusEnum.Active,
+        BookingStatusEnum.Returned, BookingStatusEnum.Disputed
+    };
+
     private readonly AppDbContext _db;
     public ReservationService(AppDbContext db) => _db = db;
 
@@ -21,16 +28,29 @@ public class ReservationService : IReservationService
             .Select(s => s.PlatformPaused).FirstOrDefaultAsync();
         if (paused) return new BookingResult { Error = "PAUSED" };
 
+        var borrower = await _db.Users.FindAsync(borrowerId);
+        if (borrower is null) return new BookingResult { Error = "NOT_FOUND" };
+        if (borrower.KycStatus != KycStatusEnum.Approved) return new BookingResult { Error = "KYC_REQUIRED" };
+        if (borrower.IsFrozen) return new BookingResult { Error = "FROZEN" };
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var suspended = await _db.UserSuspensions.AnyAsync(s =>
+            s.UserId == borrowerId && s.Status == SuspensionStatusEnum.Active &&
+            (s.EndDate == null || s.EndDate >= today));
+        if (suspended) return new BookingResult { Error = "SUSPENDED" };
+
         var from = DateOnly.FromDateTime(pickupDate);
         var to = DateOnly.FromDateTime(returnDate);
+        var now = DateTime.UtcNow;
 
         if (borrowerId == tool.OwnerUserId) return new BookingResult { Error = "OWN_TOOL" };
         if (to <= from) return new BookingResult { Error = "BAD_DATES" };
+        if (from <= DateOnly.FromDateTime(now)) return new BookingResult { Error = "START_IN_PAST" };
         if (to.DayNumber - from.DayNumber > tool.MaxBorrowDays)
             return new BookingResult { Error = $"MAX_DAYS:{tool.MaxBorrowDays}" };
 
+        // only approved/paid/active bookings block the period — pending requests may coexist
         var hasConflict = await _db.Bookings.AnyAsync(b =>
-            b.ToolId == toolId && b.Status != BookingStatusEnum.Cancelled &&
+            b.ToolId == toolId && BlockingStatuses.Contains(b.Status) &&
             b.PickupDate < to && b.ReturnDate > from);
         if (hasConflict) return new BookingResult { Error = "CONFLICT" };
 
@@ -39,14 +59,14 @@ public class ReservationService : IReservationService
         if (blocked) return new BookingResult { Error = "UNAVAILABLE" };
 
         var days = to.DayNumber - from.DayNumber;
-        var rental = tool.PricePerWeek.HasValue && days >= 7
-            ? tool.PricePerWeek.Value * (int)Math.Ceiling(days / 7.0)
-            : tool.PricePerDay * days;
+        var rental = tool.PricePerDay * days;
         var insurance = Math.Round(rental * tool.InsurancePercentage / 100m, 2);
 
         var settings = await _db.PlatformSettings.FirstOrDefaultAsync();
         var commissionPct = settings?.PlatformCommissionPercentage ?? 18m;
         var platformFee = Math.Round(rental * commissionPct / 100m, 2);
+        var depositPct = settings?.DefaultDepositPercentage ?? 30m;
+        var deposit = Math.Round((tool.EstimatedValue ?? 0m) * depositPct / 100m, 2);
 
         var booking = new Booking
         {
@@ -58,14 +78,14 @@ public class ReservationService : IReservationService
             RentalAmount = rental,
             InsuranceAmount = insurance,
             PlatformFee = platformFee,
-            DepositAmount = tool.DepositAmount,
+            DepositAmount = deposit,
             DepositStatus = DepositStatusEnum.Pending,
-            TotalAmount = rental + insurance + platformFee + tool.DepositAmount,
+            TotalAmount = rental + insurance + platformFee + deposit,
             WalletCreditApplied = 0,
             FinalAmountDue = rental + insurance + platformFee,
             Status = BookingStatusEnum.Pending,
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow,
+            CreatedAt = now,
+            UpdatedAt = now,
         };
 
         await using var tx = await _db.Database.BeginTransactionAsync();
@@ -74,25 +94,16 @@ public class ReservationService : IReservationService
             _db.Bookings.Add(booking);
             await _db.SaveChangesAsync();
 
-            for (var d = from; d < to; d = d.AddDays(1))
-                _db.ToolAvailabilities.Add(new ToolAvailability { ToolId = toolId, Date = d, Status = AvailabilityStatusEnum.Booked, BookingId = booking.BookingId });
-            var bufferDays = (int)Math.Ceiling(tool.CleaningBufferHours / 24.0);
-            for (var i = 0; i < Math.Max(1, bufferDays); i++)
-            {
-                var d = to.AddDays(i);
-                if (!_db.ToolAvailabilities.Local.Any(a => a.ToolId == toolId && a.Date == d))
-                    _db.ToolAvailabilities.Add(new ToolAvailability { ToolId = toolId, Date = d, Status = AvailabilityStatusEnum.CleaningBuffer, BookingId = booking.BookingId });
-            }
-
+            var url = bookingUrlFactory(booking.BookingId);
             _db.Notifications.Add(new Notification
             {
                 UserId = tool.OwnerUserId,
                 Type = "Booking",
                 Title = "New booking request",
-                Message = $"A member wants to rent {tool.Name} ({from:yyyy-MM-dd} → {to:yyyy-MM-dd}).",
+                Message = $"A member wants to rent {tool.Name} ({from:yyyy-MM-dd} → {to:yyyy-MM-dd}). Approve or reject within the deadline.",
                 Priority = NotificationPriorityEnum.Normal,
-                ActionUrl = bookingUrlFactory(booking.BookingId),
-                CreatedAt = DateTime.UtcNow,
+                ActionUrl = url,
+                CreatedAt = now,
             });
             await _db.SaveChangesAsync();
             await tx.CommitAsync();
@@ -107,13 +118,100 @@ public class ReservationService : IReservationService
         return new BookingResult { Success = true, Booking = booking };
     }
 
+    public async Task<BookingResult> OwnerApproveAsync(int bookingId, int ownerUserId, Func<int, string> bookingUrlFactory)
+    {
+        var booking = await _db.Bookings.Include(b => b.Tool)
+            .FirstOrDefaultAsync(b => b.BookingId == bookingId);
+        if (booking is null) return new BookingResult { Error = "NOT_FOUND" };
+        if (booking.LenderUserId != ownerUserId) return new BookingResult { Error = "FORBIDDEN" };
+        if (booking.Status != BookingStatusEnum.Pending) return new BookingResult { Error = "NOT_PENDING", Booking = booking };
+
+        // the tool may have become unavailable since the request — re-check
+        var stillBlocked = await _db.Bookings.AnyAsync(b =>
+            b.BookingId != bookingId && b.ToolId == booking.ToolId &&
+            BlockingStatuses.Contains(b.Status) &&
+            b.PickupDate < booking.ReturnDate && b.ReturnDate > booking.PickupDate);
+        if (stillBlocked) return new BookingResult { Error = "CONFLICT", Booking = booking };
+
+        var now = DateTime.UtcNow;
+        var settings = await _db.PlatformSettings.FirstOrDefaultAsync();
+        var deadlineHours = settings?.PaymentDeadlineHours ?? 12;
+
+        booking.Status = BookingStatusEnum.Approved;
+        booking.OwnerApprovedAt = now;
+        booking.PaymentDeadlineAt = now.AddHours(deadlineHours);
+        booking.UpdatedAt = now;
+
+        // auto-reject other pending requests overlapping this period
+        var overlapping = await _db.Bookings
+            .Where(b => b.BookingId != bookingId && b.ToolId == booking.ToolId &&
+                b.Status == BookingStatusEnum.Pending &&
+                b.PickupDate < booking.ReturnDate && b.ReturnDate > booking.PickupDate)
+            .ToListAsync();
+        foreach (var o in overlapping)
+        {
+            o.Status = BookingStatusEnum.Rejected;
+            o.UpdatedAt = now;
+            _db.Notifications.Add(new Notification
+            {
+                UserId = o.BorrowerUserId, Type = "Booking", Title = "Request auto-rejected",
+                Message = $"Your request for {booking.Tool?.Name} ({o.PickupDate:yyyy-MM-dd} → {o.ReturnDate:yyyy-MM-dd}) was rejected — the owner approved another booking overlapping your dates.",
+                Priority = NotificationPriorityEnum.Normal, CreatedAt = now,
+            });
+        }
+
+        var url = bookingUrlFactory(booking.BookingId);
+        _db.Notifications.Add(new Notification
+        {
+            UserId = booking.BorrowerUserId, Type = "Booking", Title = "Booking approved",
+            Message = $"Your request for {booking.Tool?.Name} was approved. Pay within {deadlineHours} hours to confirm.",
+            Priority = NotificationPriorityEnum.High, ActionUrl = url, CreatedAt = now,
+        });
+
+        await _db.SaveChangesAsync();
+        return new BookingResult { Success = true, Booking = booking };
+    }
+
+    public async Task<BookingResult> OwnerRejectAsync(int bookingId, int ownerUserId, string? reason)
+    {
+        var booking = await _db.Bookings.Include(b => b.Tool)
+            .FirstOrDefaultAsync(b => b.BookingId == bookingId);
+        if (booking is null) return new BookingResult { Error = "NOT_FOUND" };
+        if (booking.LenderUserId != ownerUserId) return new BookingResult { Error = "FORBIDDEN" };
+        if (booking.Status != BookingStatusEnum.Pending) return new BookingResult { Error = "NOT_PENDING", Booking = booking };
+
+        var now = DateTime.UtcNow;
+        booking.Status = BookingStatusEnum.Rejected;
+        booking.CancellationReason = reason;
+        booking.UpdatedAt = now;
+
+        _db.Notifications.Add(new Notification
+        {
+            UserId = booking.BorrowerUserId, Type = "Booking", Title = "Booking rejected",
+            Message = $"Your request for {booking.Tool?.Name} was rejected.{(string.IsNullOrEmpty(reason) ? "" : $" Reason: {reason}")}",
+            Priority = NotificationPriorityEnum.Normal, CreatedAt = now,
+        });
+
+        await _db.SaveChangesAsync();
+        return new BookingResult { Success = true, Booking = booking };
+    }
+
     public async Task<BookingResult> PayBookingAsync(int bookingId, int userId, Func<int, string> bookingUrlFactory)
     {
         var booking = await _db.Bookings.Include(b => b.Tool).ThenInclude(t => t.Zone)
             .FirstOrDefaultAsync(b => b.BookingId == bookingId);
         if (booking is null) return new BookingResult { Error = "NOT_FOUND" };
         if (booking.BorrowerUserId != userId) return new BookingResult { Error = "FORBIDDEN" };
-        if (booking.Status != BookingStatusEnum.Pending) return new BookingResult { Error = "NOT_PENDING", Booking = booking };
+        if (booking.Status != BookingStatusEnum.Approved) return new BookingResult { Error = "NOT_APPROVED", Booking = booking };
+        if (booking.PaymentDeadlineAt is { } dl && DateTime.UtcNow > dl)
+            return new BookingResult { Error = "PAYMENT_EXPIRED", Booking = booking };
+
+        // re-verify the period is still free before taking money
+        var conflict = await _db.Bookings.AnyAsync(b =>
+            b.BookingId != bookingId && b.ToolId == booking.ToolId &&
+            BlockingStatuses.Contains(b.Status) &&
+            b.PickupDate < booking.ReturnDate && b.ReturnDate > booking.PickupDate);
+        if (conflict) return new BookingResult { Error = "CONFLICT", Booking = booking };
 
         var borrower = await _db.Users.FindAsync(booking.BorrowerUserId);
         var totalCharge = booking.FinalAmountDue + booking.DepositAmount;
@@ -123,34 +221,14 @@ public class ReservationService : IReservationService
         var now = DateTime.UtcNow;
         borrower.WalletBalance -= totalCharge;
 
+        // rental + deposit go into escrow — the lender is paid only after verified return
         _db.Transactions.Add(new Transaction
         {
             UserId = borrower.UserId, BookingId = booking.BookingId,
-            Type = TransactionTypeEnum.Payment, Amount = -booking.FinalAmountDue, Status = TransactionStatusEnum.Completed,
-            Description = $"Rental payment — {booking.Tool?.Name} (booking #{booking.BookingId})",
-            Reference = $"BK-{booking.BookingId}", CreatedAt = now,
+            Type = TransactionTypeEnum.EscrowHold, Amount = -totalCharge, Status = TransactionStatusEnum.Held,
+            Description = $"Escrow hold — rental + deposit for {booking.Tool?.Name} (booking #{booking.BookingId})",
+            Reference = $"ESC-{booking.BookingId}", CreatedAt = now,
         });
-        _db.Transactions.Add(new Transaction
-        {
-            UserId = borrower.UserId, BookingId = booking.BookingId,
-            Type = TransactionTypeEnum.Deposit, Amount = -booking.DepositAmount, Status = TransactionStatusEnum.Held,
-            Description = $"Security deposit held in escrow — booking #{booking.BookingId}",
-            Reference = $"DEP-{booking.BookingId}", CreatedAt = now,
-        });
-
-        var lender = await _db.Users.FindAsync(booking.LenderUserId);
-        if (lender is not null)
-        {
-            var payout = booking.RentalAmount - booking.PlatformFee;
-            lender.WalletBalance += payout;
-            _db.Transactions.Add(new Transaction
-            {
-                UserId = lender.UserId, BookingId = booking.BookingId,
-                Type = TransactionTypeEnum.Credit, Amount = payout, Status = TransactionStatusEnum.Completed,
-                Description = $"Earnings — {booking.Tool?.Name} (booking #{booking.BookingId})",
-                Reference = $"BK-{booking.BookingId}", CreatedAt = now,
-            });
-        }
 
         _db.Deposits.Add(new Deposit
         {
@@ -158,9 +236,8 @@ public class ReservationService : IReservationService
             Status = DepositStatusEnum.Held, HeldAt = now,
         });
 
-        var settings = await _db.PlatformSettings.FirstOrDefaultAsync();
-        var autoApprove = settings?.BookingAutoApproveEnabled ?? true;
-        booking.Status = autoApprove ? BookingStatusEnum.Confirmed : BookingStatusEnum.WaitingHandover;
+        booking.Status = BookingStatusEnum.Paid;
+        booking.PaidAt = now;
         booking.DepositStatus = DepositStatusEnum.Held;
         booking.UpdatedAt = now;
 
@@ -187,13 +264,13 @@ public class ReservationService : IReservationService
         _db.Notifications.Add(new Notification
         {
             UserId = booking.LenderUserId, Type = "Booking", Title = "Booking paid",
-            Message = $"Booking #{booking.BookingId} for {booking.Tool?.Name} is paid and confirmed. Prepare for handover on {booking.PickupDate:yyyy-MM-dd}.",
+            Message = $"Booking #{booking.BookingId} for {booking.Tool?.Name} is paid. Meet the borrower on {booking.PickupDate:yyyy-MM-dd} and scan their QR code to hand over the tool.",
             Priority = NotificationPriorityEnum.High, ActionUrl = url, CreatedAt = now,
         });
         _db.Notifications.Add(new Notification
         {
             UserId = booking.BorrowerUserId, Type = "Payment", Title = "Payment successful",
-            Message = $"Booking #{booking.BookingId} confirmed. Your deposit of {booking.DepositAmount:0} EGP is held in escrow.",
+            Message = $"Booking #{booking.BookingId} confirmed. Rental + deposit of {totalCharge:0} EGP held in escrow. Chat is now open with the owner.",
             Priority = NotificationPriorityEnum.Normal, ActionUrl = url, CreatedAt = now,
         });
 
@@ -203,79 +280,122 @@ public class ReservationService : IReservationService
 
     public async Task<BookingResult> CancelBookingAsync(int bookingId, int userId)
     {
-        var booking = await _db.Bookings.FirstOrDefaultAsync(b => b.BookingId == bookingId);
+        var booking = await _db.Bookings.Include(b => b.Tool)
+            .FirstOrDefaultAsync(b => b.BookingId == bookingId);
         if (booking is null) return new BookingResult { Error = "NOT_FOUND" };
-        if (booking.BorrowerUserId != userId) return new BookingResult { Error = "FORBIDDEN" };
-        if (booking.Status is not (BookingStatusEnum.Pending or BookingStatusEnum.Confirmed or BookingStatusEnum.WaitingHandover))
-            return new BookingResult { Error = "CANNOT_CANCEL", Booking = booking };
 
-        var wasPaid = booking.DepositStatus == DepositStatusEnum.Held ||
-                      booking.Status is BookingStatusEnum.Confirmed or BookingStatusEnum.WaitingHandover;
-        booking.Status = BookingStatusEnum.Cancelled;
-        booking.CancelledAt = DateTime.UtcNow;
-        booking.UpdatedAt = DateTime.UtcNow;
+        var now = DateTime.UtcNow;
+        var isBorrower = booking.BorrowerUserId == userId;
+        var isLender = booking.LenderUserId == userId;
+        if (!isBorrower && !isLender) return new BookingResult { Error = "FORBIDDEN" };
 
-        decimal refundAmount = 0, fee = 0;
-        if (wasPaid)
+        // ---- borrower cancellation matrix ----
+        if (isBorrower)
         {
-            var now = DateTime.UtcNow;
-            var borrower = await _db.Users.FindAsync(booking.BorrowerUserId);
-            var lender = await _db.Users.FindAsync(booking.LenderUserId);
-            fee = Math.Round(booking.RentalAmount * 0.10m, 2);
-            refundAmount = booking.FinalAmountDue + booking.DepositAmount - fee;
-
-            if (borrower is not null)
+            switch (booking.Status)
             {
-                borrower.WalletBalance += refundAmount;
-                _db.Transactions.Add(new Transaction
+                case BookingStatusEnum.Pending:
+                case BookingStatusEnum.Approved: // approved but not yet paid — free
+                    break;
+                case BookingStatusEnum.Paid:
                 {
-                    UserId = borrower.UserId, BookingId = booking.BookingId,
-                    Type = TransactionTypeEnum.Refund, Amount = refundAmount, BalanceAfter = borrower.WalletBalance,
-                    Status = TransactionStatusEnum.Completed,
-                    Description = $"Cancellation refund — booking #{booking.BookingId} (fee {fee:0.00} EGP)",
-                    Reference = $"CAN-{booking.BookingId}", CreatedAt = now,
-                });
+                    var settings = await _db.PlatformSettings.FirstOrDefaultAsync();
+                    var graceHours = settings?.CancellationGraceHours ?? 2;
+                    var feePct = settings?.CancellationFeePercent ?? 20m;
+                    var paidAt = booking.PaidAt ?? booking.UpdatedAt;
+                    var sameDayStart = booking.PickupDate <= DateOnly.FromDateTime(now);
+
+                    if (sameDayStart)
+                        return new BookingResult { Error = "NO_REFUND_SAME_DAY", Booking = booking };
+
+                    decimal fee;
+                    if ((now - paidAt).TotalHours <= graceHours)
+                        fee = 0m; // grace period — full refund
+                    else
+                        fee = Math.Round(booking.RentalAmount * feePct / 100m, 2);
+
+                    booking.CancellationFeeAmount = fee;
+                    await RefundPaidBookingAsync(booking, fee, "borrower");
+                    break;
+                }
+                default:
+                    return new BookingResult { Error = "CANNOT_CANCEL", Booking = booking };
             }
-
-            var lenderCredit = booking.RentalAmount - booking.PlatformFee;
-            if (lender is not null && lenderCredit > 0)
-            {
-                lender.WalletBalance -= lenderCredit;
-                _db.Transactions.Add(new Transaction
-                {
-                    UserId = lender.UserId, BookingId = booking.BookingId,
-                    Type = TransactionTypeEnum.Reversal, Amount = -lenderCredit, BalanceAfter = lender.WalletBalance,
-                    Status = TransactionStatusEnum.Completed,
-                    Description = $"Rental credit reversed — booking #{booking.BookingId} cancelled",
-                    Reference = $"CAN-{booking.BookingId}", CreatedAt = now,
-                });
-            }
-
-            booking.DepositStatus = DepositStatusEnum.Refunded;
-            var dep = await _db.Deposits.FirstOrDefaultAsync(d => d.BookingId == booking.BookingId);
-            if (dep is not null) dep.Status = DepositStatusEnum.Refunded;
-
-            _db.Notifications.Add(new Notification
-            {
-                UserId = booking.BorrowerUserId, Type = "Booking", Title = "Booking cancelled — refund issued",
-                Message = $"Booking #{booking.BookingId} cancelled. Refund of {refundAmount:0.00} EGP credited to your wallet (cancellation fee {fee:0.00} EGP).",
-                Priority = NotificationPriorityEnum.Normal, CreatedAt = now,
-            });
-            _db.Notifications.Add(new Notification
-            {
-                UserId = booking.LenderUserId, Type = "Booking", Title = "Booking cancelled",
-                Message = $"Booking #{booking.BookingId} was cancelled before handover. The rental credit was reversed.",
-                Priority = NotificationPriorityEnum.Normal, CreatedAt = now,
-            });
+        }
+        // ---- lender cancellation: full refund + violation on record ----
+        else if (isLender)
+        {
+            if (booking.Status is not (BookingStatusEnum.Pending or BookingStatusEnum.Approved or BookingStatusEnum.Paid))
+                return new BookingResult { Error = "CANNOT_CANCEL", Booking = booking };
+            if (booking.Status == BookingStatusEnum.Paid)
+                await RefundPaidBookingAsync(booking, 0m, "lender");
         }
 
+        booking.Status = BookingStatusEnum.Cancelled;
+        booking.CancelledAt = now;
+        booking.UpdatedAt = now;
+
         var slots = await _db.ToolAvailabilities
-            .Where(a => a.BookingId == bookingId && (a.Status == AvailabilityStatusEnum.Booked || a.Status == AvailabilityStatusEnum.CleaningBuffer))
+            .Where(a => a.BookingId == bookingId && a.Status == AvailabilityStatusEnum.Booked)
             .ToListAsync();
         _db.ToolAvailabilities.RemoveRange(slots);
-        await _db.SaveChangesAsync();
 
-        return new BookingResult { Success = true, Booking = booking, RefundAmount = refundAmount, FeeAmount = fee };
+        var other = isBorrower ? booking.LenderUserId : booking.BorrowerUserId;
+        _db.Notifications.Add(new Notification
+        {
+            UserId = other, Type = "Booking", Title = "Booking cancelled",
+            Message = $"Booking #{booking.BookingId} for {booking.Tool?.Name} was cancelled by the {(isBorrower ? "borrower" : "owner")}.",
+            Priority = NotificationPriorityEnum.Normal, CreatedAt = now,
+        });
+
+        await _db.SaveChangesAsync();
+        return new BookingResult { Success = true, Booking = booking };
+    }
+
+    /// <summary>Refund a paid booking: rental+deposit return to borrower minus fee; fee goes to lender.</summary>
+    private async Task RefundPaidBookingAsync(Booking booking, decimal fee, string cancelledBy)
+    {
+        var now = DateTime.UtcNow;
+        var borrower = await _db.Users.FindAsync(booking.BorrowerUserId);
+        var lender = await _db.Users.FindAsync(booking.LenderUserId);
+        var totalPaid = booking.FinalAmountDue + booking.DepositAmount;
+        var refund = totalPaid - fee;
+        booking.RefundAmount = refund;
+
+        if (borrower is not null)
+        {
+            borrower.WalletBalance += refund;
+            _db.Transactions.Add(new Transaction
+            {
+                UserId = borrower.UserId, BookingId = booking.BookingId,
+                Type = TransactionTypeEnum.Refund, Amount = refund, BalanceAfter = borrower.WalletBalance,
+                Status = TransactionStatusEnum.Completed,
+                Description = $"Cancellation refund — booking #{booking.BookingId} (fee {fee:0.00} EGP)",
+                Reference = $"CAN-{booking.BookingId}", CreatedAt = now,
+            });
+        }
+        if (fee > 0 && lender is not null)
+        {
+            lender.WalletBalance += fee;
+            _db.Transactions.Add(new Transaction
+            {
+                UserId = lender.UserId, BookingId = booking.BookingId,
+                Type = TransactionTypeEnum.Credit, Amount = fee, BalanceAfter = lender.WalletBalance,
+                Status = TransactionStatusEnum.Completed,
+                Description = $"Cancellation fee — booking #{booking.BookingId}",
+                Reference = $"CANFEE-{booking.BookingId}", CreatedAt = now,
+            });
+        }
+        booking.DepositStatus = DepositStatusEnum.Refunded;
+        var dep = await _db.Deposits.FirstOrDefaultAsync(d => d.BookingId == booking.BookingId);
+        if (dep is not null) dep.Status = DepositStatusEnum.Refunded;
+
+        _db.Notifications.Add(new Notification
+        {
+            UserId = booking.BorrowerUserId, Type = "Booking", Title = "Cancellation refund",
+            Message = $"Booking #{booking.BookingId} cancelled. Refund of {refund:0.00} EGP credited (fee {fee:0.00} EGP).",
+            Priority = NotificationPriorityEnum.Normal, CreatedAt = now,
+        });
     }
 
     public async Task<BookingResult> RescheduleBookingAsync(int bookingId, int userId,
@@ -284,8 +404,9 @@ public class ReservationService : IReservationService
         var booking = await _db.Bookings.Include(b => b.Tool)
             .FirstOrDefaultAsync(b => b.BookingId == bookingId);
         if (booking is null) return new BookingResult { Error = "NOT_FOUND" };
-        if (booking.BorrowerUserId != userId) return new BookingResult { Error = "FORBIDDEN" };
-        if (booking.Status is not (BookingStatusEnum.Pending or BookingStatusEnum.Confirmed or BookingStatusEnum.WaitingHandover or BookingStatusEnum.Active))
+        if (booking.BorrowerUserId != userId && booking.LenderUserId != userId)
+            return new BookingResult { Error = "FORBIDDEN" };
+        if (booking.Status is not (BookingStatusEnum.Pending or BookingStatusEnum.Approved or BookingStatusEnum.Paid))
             return new BookingResult { Error = "CANNOT_RESCHEDULE", Booking = booking };
 
         var from = DateOnly.FromDateTime(pickupDate);
@@ -293,43 +414,112 @@ public class ReservationService : IReservationService
         if (to <= from || (to.DayNumber - from.DayNumber) > (booking.Tool?.MaxBorrowDays ?? 0))
             return new BookingResult { Error = "BAD_DATES", Booking = booking };
 
-        var conflict = await _db.ToolAvailabilities.AnyAsync(a =>
-            a.ToolId == booking.ToolId && a.BookingId != bookingId &&
-            a.Date >= from && a.Date < to &&
-            (a.Status == AvailabilityStatusEnum.Booked || a.Status == AvailabilityStatusEnum.CleaningBuffer));
+        var conflict = await _db.Bookings.AnyAsync(b =>
+            b.BookingId != bookingId && b.ToolId == booking.ToolId &&
+            BlockingStatuses.Contains(b.Status) &&
+            b.PickupDate < to && b.ReturnDate > from);
         if (conflict) return new BookingResult { Error = "CONFLICT", Booking = booking };
 
-        await using var tx = await _db.Database.BeginTransactionAsync();
-        try
-        {
-            var oldSlots = await _db.ToolAvailabilities.Where(a => a.BookingId == bookingId).ToListAsync();
-            _db.ToolAvailabilities.RemoveRange(oldSlots);
-            for (var d = from; d < to; d = d.AddDays(1))
-                _db.ToolAvailabilities.Add(new ToolAvailability { ToolId = booking.ToolId, Date = d, Status = AvailabilityStatusEnum.Booked, BookingId = bookingId });
-            var bufferDays = (int)Math.Ceiling((booking.Tool?.CleaningBufferHours ?? 10) / 24.0);
-            for (var i = 0; i < Math.Max(1, bufferDays); i++)
-                _db.ToolAvailabilities.Add(new ToolAvailability { ToolId = booking.ToolId, Date = to.AddDays(i), Status = AvailabilityStatusEnum.CleaningBuffer, BookingId = bookingId });
+        var oldSlots = await _db.ToolAvailabilities.Where(a => a.BookingId == bookingId).ToListAsync();
+        _db.ToolAvailabilities.RemoveRange(oldSlots);
+        for (var d = from; d < to; d = d.AddDays(1))
+            _db.ToolAvailabilities.Add(new ToolAvailability { ToolId = booking.ToolId, Date = d, Status = AvailabilityStatusEnum.Booked, BookingId = bookingId });
 
-            booking.PickupDate = from;
-            booking.ReturnDate = to;
-            booking.UpdatedAt = DateTime.UtcNow;
-            _db.Notifications.Add(new Notification
-            {
-                UserId = booking.LenderUserId, Type = "Booking", Title = "Booking rescheduled",
-                Message = $"Booking #{bookingId} was rescheduled to {from:yyyy-MM-dd} → {to:yyyy-MM-dd}.",
-                Priority = NotificationPriorityEnum.Normal, CreatedAt = DateTime.UtcNow,
-            });
-            await _db.SaveChangesAsync();
-            await tx.CommitAsync();
-        }
-        catch (DbUpdateException)
-        {
-            await tx.RollbackAsync();
-            _db.ChangeTracker.Clear();
-            return new BookingResult { Error = "RACE", Booking = booking };
-        }
+        booking.PickupDate = from;
+        booking.ReturnDate = to;
+        booking.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
         return new BookingResult { Success = true, Booking = booking };
     }
+
+    public async Task<BookingResult> ReportNoShowAsync(int bookingId, int reporterUserId, string evidenceUrl, string? note)
+    {
+        var booking = await _db.Bookings.Include(b => b.Tool)
+            .FirstOrDefaultAsync(b => b.BookingId == bookingId);
+        if (booking is null) return new BookingResult { Error = "NOT_FOUND" };
+        if (booking.BorrowerUserId != reporterUserId && booking.LenderUserId != reporterUserId)
+            return new BookingResult { Error = "FORBIDDEN" };
+        if (booking.Status is not (BookingStatusEnum.Paid or BookingStatusEnum.Approved))
+            return new BookingResult { Error = "INVALID_STATE", Booking = booking };
+
+        var now = DateTime.UtcNow;
+        var absentParty = booking.BorrowerUserId == reporterUserId
+            ? booking.LenderUserId : booking.BorrowerUserId;
+
+        // flag the booking for librarian review; money stays held until decision
+        _db.Notifications.Add(new Notification
+        {
+            UserId = absentParty, Type = "Booking", Title = "No-show reported",
+            Message = $"The other party reported that you did not show up for booking #{booking.BookingId} ({booking.Tool?.Name}). The librarian will review the evidence.",
+            Priority = NotificationPriorityEnum.High, CreatedAt = now,
+        });
+        _db.Notifications.Add(new Notification
+        {
+            UserId = booking.LenderUserId == reporterUserId ? booking.BorrowerUserId : booking.LenderUserId,
+            Type = "System", Title = "No-show report filed",
+            Message = $"A no-show was reported on booking #{booking.BookingId}. Evidence: {evidenceUrl}",
+            Priority = NotificationPriorityEnum.High,
+            ActionUrl = $"/Library/Disputes", CreatedAt = now,
+        });
+
+        booking.CancellationReason = $"NO_SHOW:{reporterUserId}:{evidenceUrl}:{note}";
+        booking.UpdatedAt = now;
+        await _db.SaveChangesAsync();
+        return new BookingResult { Success = true, Booking = booking };
+    }
+
+    public async Task<int> ExpireOverduePendingAsync()
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var expired = await _db.Bookings
+            .Where(b => b.Status == BookingStatusEnum.Pending && b.PickupDate < today)
+            .ToListAsync();
+        foreach (var b in expired)
+        {
+            b.Status = BookingStatusEnum.Expired;
+            b.UpdatedAt = DateTime.UtcNow;
+            _db.Notifications.Add(new Notification
+            {
+                UserId = b.BorrowerUserId, Type = "Booking", Title = "Request expired",
+                Message = $"Your request for booking #{b.BookingId} expired — the start date passed without owner approval.",
+                Priority = NotificationPriorityEnum.Normal, CreatedAt = DateTime.UtcNow,
+            });
+        }
+        if (expired.Count > 0) await _db.SaveChangesAsync();
+        return expired.Count;
+    }
+
+    public async Task<int> ExpireUnpaidApprovedAsync()
+    {
+        var now = DateTime.UtcNow;
+        var expired = await _db.Bookings
+            .Where(b => b.Status == BookingStatusEnum.Approved &&
+                b.PaymentDeadlineAt != null && b.PaymentDeadlineAt < now)
+            .ToListAsync();
+        foreach (var b in expired)
+        {
+            b.Status = BookingStatusEnum.Expired;
+            b.UpdatedAt = now;
+            var slots = await _db.ToolAvailabilities.Where(a => a.BookingId == b.BookingId).ToListAsync();
+            _db.ToolAvailabilities.RemoveRange(slots);
+            _db.Notifications.Add(new Notification
+            {
+                UserId = b.BorrowerUserId, Type = "Booking", Title = "Payment deadline missed",
+                Message = $"Booking #{b.BookingId} expired — payment was not completed within the deadline. The owner may approve another request.",
+                Priority = NotificationPriorityEnum.Normal, CreatedAt = now,
+            });
+            _db.Notifications.Add(new Notification
+            {
+                UserId = b.LenderUserId, Type = "Booking", Title = "Booking expired unpaid",
+                Message = $"Booking #{b.BookingId} expired — the borrower did not pay in time. You can approve another request.",
+                Priority = NotificationPriorityEnum.Normal, CreatedAt = now,
+            });
+        }
+        if (expired.Count > 0) await _db.SaveChangesAsync();
+        return expired.Count;
+    }
+
+    /* ---------------- queries ---------------- */
 
     public async Task<List<Booking>> GetMyBookingsAsync(int userId) =>
         await _db.Bookings
@@ -339,6 +529,14 @@ public class ReservationService : IReservationService
             .Include(b => b.LenderUser)
             .Where(b => b.BorrowerUserId == userId || b.LenderUserId == userId)
             .OrderByDescending(b => b.CreatedAt)
+            .ToListAsync();
+
+    public async Task<List<Booking>> GetOwnerRequestsAsync(int ownerUserId) =>
+        await _db.Bookings
+            .Include(b => b.Tool).ThenInclude(t => t.Category)
+            .Include(b => b.BorrowerUser)
+            .Where(b => b.LenderUserId == ownerUserId && b.Status == BookingStatusEnum.Pending)
+            .OrderBy(b => b.PickupDate)
             .ToListAsync();
 
     public async Task<Booking?> GetBookingWithPartiesAsync(int bookingId) =>

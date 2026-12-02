@@ -23,7 +23,11 @@ public partial class DamageReport
 
     public int? DisputeId { get; set; }
 
+    public DateTime? ResolvedAt { get; set; }
+
     public DateTime CreatedAt { get; set; }
+
+    public virtual ICollection<DamageReportComment> Comments { get; set; } = new List<DamageReportComment>();
 
     public virtual Booking Booking { get; set; } = null!;
 

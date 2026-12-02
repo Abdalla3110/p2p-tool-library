@@ -26,25 +26,23 @@ public partial class AppDbContext : DbContext
 
     public virtual DbSet<DamageReport> DamageReports { get; set; }
 
+    public virtual DbSet<DamageReportComment> DamageReportComments { get; set; }
+
+    public virtual DbSet<Debt> Debts { get; set; }
+
     public virtual DbSet<Deposit> Deposits { get; set; }
 
-    public virtual DbSet<Disposal> Disposals { get; set; }
-
     public virtual DbSet<Dispute> Disputes { get; set; }
-
-    public virtual DbSet<ExternalRepair> ExternalRepairs { get; set; }
 
     public virtual DbSet<Handover> Handovers { get; set; }
 
     public virtual DbSet<InsuranceClaim> InsuranceClaims { get; set; }
 
-    public virtual DbSet<InventoryAudit> InventoryAudits { get; set; }
-
     public virtual DbSet<LateReturn> LateReturns { get; set; }
 
-    public virtual DbSet<LibrarianTask> LibrarianTasks { get; set; }
+    public virtual DbSet<KycDocument> KycDocuments { get; set; }
 
-    public virtual DbSet<MaintenanceRecord> MaintenanceRecords { get; set; }
+    public virtual DbSet<LibrarianTask> LibrarianTasks { get; set; }
 
     public virtual DbSet<Message> Messages { get; set; }
 
@@ -60,9 +58,9 @@ public partial class AppDbContext : DbContext
 
     public virtual DbSet<RevenueReport> RevenueReports { get; set; }
 
-    public virtual DbSet<Role> Roles { get; set; }
+    public virtual DbSet<ReviewComplaint> ReviewComplaints { get; set; }
 
-    public virtual DbSet<TechnicianProfile> TechnicianProfiles { get; set; }
+    public virtual DbSet<Role> Roles { get; set; }
 
     public virtual DbSet<Tool> Tools { get; set; }
 

@@ -8,5 +8,10 @@ public enum TransactionTypeEnum
     Credit,
     Fine,
     Commission,
-    Reversal
+    Reversal,
+    EscrowHold,
+    EscrowRelease,
+    DebtPayment,
+    PlatformFund,
+    Payout
 }

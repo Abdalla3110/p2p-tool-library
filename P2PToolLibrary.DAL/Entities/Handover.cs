@@ -43,6 +43,14 @@ public partial class Handover
 
     public int? VerifiedByUserId { get; set; }
 
+    public int? OverrideByUserId { get; set; }
+
+    public string? OverrideReason { get; set; }
+
+    public string? OverrideEvidenceUrl { get; set; }
+
+    public string? ScannedByRole { get; set; }
+
     public DateTime CreatedAt { get; set; }
 
     public virtual Booking Booking { get; set; } = null!;

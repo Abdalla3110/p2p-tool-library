@@ -17,7 +17,6 @@ public class LibraryDashboard
 
 public interface ILibrarianService
 {
-    Task<bool> ConfirmBookingAsync(int bookingId);
     Task<(bool Ok, string? Error)> VerifyHandoverAsync(int handoverId, string qrCode,
         bool matchesListing, bool accessories, bool noDamage, bool bothPresent,
         IFormFile? pickupPhoto, IFormFile? returnPhoto);
@@ -31,10 +30,6 @@ public interface ILibrarianService
     // disputes queue
     Task<List<Dispute>> GetDisputesAsync(string? status);
     Task<Dispute?> GetDisputeForReviewAsync(int disputeId, int librarianUserId);
-
-    // inventory audits
-    Task<List<InventoryAudit>> GetAuditsAsync(string? status);
-    Task<bool> ReviewAuditAsync(int auditId, string decision, string? notes, int reviewerUserId);
 
     // handovers
     Task<List<Handover>> GetHandoversAsync();

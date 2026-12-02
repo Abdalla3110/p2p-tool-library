@@ -33,7 +33,7 @@
                                     <td>@u.Zone?.Name</td>
                                     <td>@u.Tier</td>
                                     <td>@u.TrustScore</td>
-                                    <td><span class="badge @(u.KycStatus == KycStatusEnum.Verified ? "text-bg-success" : u.KycStatus == KycStatusEnum.Pending ? "text-bg-warning text-dark" : "text-bg-danger")">@u.KycStatus</span></td>
+                                    <td><span class="badge @(u.KycStatus == KycStatusEnum.Approved ? "text-bg-success" : u.KycStatus == KycStatusEnum.Pending ? "text-bg-warning text-dark" : "text-bg-danger")">@u.KycStatus</span></td>
                                     <td>@(u.IsActive ? "Yes" : "No")</td>
                                     <td>
                                         @if (u.KycStatus == KycStatusEnum.Pending)

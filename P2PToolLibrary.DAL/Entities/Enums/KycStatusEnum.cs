@@ -2,7 +2,8 @@ namespace DAL.Models.Entities.Enums;
 
 public enum KycStatusEnum
 {
-    Verified,
+    NotVerified,
     Pending,
+    Approved,
     Rejected
 }

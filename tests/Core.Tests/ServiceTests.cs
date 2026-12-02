@@ -23,9 +23,9 @@ public class ServiceTests
             new Role { RoleId = 2, Name = "Librarian" });
         db.Zones.Add(new Zone { ZoneId = 1, Name = "Downtown" });
         db.Users.AddRange(
-            new User { UserId = 1, FullName = "Lender", Email = "l@x.com", PasswordHash = "x", RoleId = 1, ReferralCode = "LEND1", WalletBalance = 1000, JoinedAt = DateTime.UtcNow, IsActive = true, KycStatus = KycStatusEnum.Verified, Tier = MembershipTierEnum.Pro },
+            new User { UserId = 1, FullName = "Lender", Email = "l@x.com", PasswordHash = "x", RoleId = 1, ReferralCode = "LEND1", WalletBalance = 1000, JoinedAt = DateTime.UtcNow, IsActive = true, KycStatus = KycStatusEnum.Approved, Tier = MembershipTierEnum.Pro },
             new User { UserId = 2, FullName = "Borrower", Email = "b@x.com", PasswordHash = "x", RoleId = 1, ReferralCode = "BORR1", WalletBalance = 500, JoinedAt = DateTime.UtcNow, IsActive = true, KycStatus = KycStatusEnum.Pending, Tier = MembershipTierEnum.Member },
-            new User { UserId = 3, FullName = "Lib", Email = "lib@x.com", PasswordHash = "x", RoleId = 2, ReferralCode = "LIB01", WalletBalance = 0, JoinedAt = DateTime.UtcNow, IsActive = true, KycStatus = KycStatusEnum.Verified, Tier = MembershipTierEnum.Staff });
+            new User { UserId = 3, FullName = "Lib", Email = "lib@x.com", PasswordHash = "x", RoleId = 2, ReferralCode = "LIB01", WalletBalance = 0, JoinedAt = DateTime.UtcNow, IsActive = true, KycStatus = KycStatusEnum.Approved, Tier = MembershipTierEnum.Staff });
         db.Tools.Add(new Tool
         {
             ToolId = 1, OwnerUserId = 1, Name = "Drill", CategoryId = 1, ZoneId = 1,

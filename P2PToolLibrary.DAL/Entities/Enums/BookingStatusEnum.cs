@@ -3,10 +3,13 @@ namespace DAL.Models.Entities.Enums;
 public enum BookingStatusEnum
 {
     Pending,
-    Confirmed,
-    WaitingHandover,
+    Approved,
+    Paid,
     Active,
+    Returned,
     Completed,
+    Rejected,
     Cancelled,
+    Expired,
     Disputed
 }

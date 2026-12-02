@@ -61,6 +61,10 @@ public partial class User
 
     public decimal WalletBalance { get; set; }
 
+    public decimal DebtBalance { get; set; }
+
+    public bool IsFrozen { get; set; }
+
     public DateTime JoinedAt { get; set; }
 
     public DateTime? LastActiveAt { get; set; }
@@ -79,9 +83,11 @@ public partial class User
 
     public virtual ICollection<DamageReport> DamageReports { get; set; } = new List<DamageReport>();
 
-    public virtual ICollection<Deposit> Deposits { get; set; } = new List<Deposit>();
+    public virtual ICollection<DamageReportComment> DamageReportComments { get; set; } = new List<DamageReportComment>();
 
-    public virtual ICollection<Disposal> Disposals { get; set; } = new List<Disposal>();
+    public virtual ICollection<Debt> Debts { get; set; } = new List<Debt>();
+
+    public virtual ICollection<Deposit> Deposits { get; set; } = new List<Deposit>();
 
     public virtual ICollection<Dispute> DisputeAgainstUsers { get; set; } = new List<Dispute>();
 
@@ -99,10 +105,6 @@ public partial class User
 
     public virtual ICollection<InsuranceClaim> InsuranceClaimClaimantUsers { get; set; } = new List<InsuranceClaim>();
 
-    public virtual ICollection<InventoryAudit> InventoryAuditOwnerUsers { get; set; } = new List<InventoryAudit>();
-
-    public virtual ICollection<InventoryAudit> InventoryAuditReviewedByUsers { get; set; } = new List<InventoryAudit>();
-
     public virtual ICollection<User> InverseKycReviewedByUser { get; set; } = new List<User>();
 
     public virtual User? KycReviewedByUser { get; set; }
@@ -110,8 +112,6 @@ public partial class User
     public virtual ICollection<LateReturn> LateReturns { get; set; } = new List<LateReturn>();
 
     public virtual ICollection<LibrarianTask> LibrarianTasks { get; set; } = new List<LibrarianTask>();
-
-    public virtual ICollection<MaintenanceRecord> MaintenanceRecords { get; set; } = new List<MaintenanceRecord>();
 
     public virtual ICollection<Message> Messages { get; set; } = new List<Message>();
 
@@ -127,9 +127,11 @@ public partial class User
 
     public virtual ICollection<Referral> ReferralReferrerUsers { get; set; } = new List<Referral>();
 
-    public virtual Role Role { get; set; } = null!;
+    public virtual ICollection<KycDocument> KycDocuments { get; set; } = new List<KycDocument>();
 
-    public virtual TechnicianProfile? TechnicianProfile { get; set; }
+    public virtual ICollection<ReviewComplaint> ReviewComplaints { get; set; } = new List<ReviewComplaint>();
+
+    public virtual Role Role { get; set; } = null!;
 
     public virtual ICollection<Tool> Tools { get; set; } = new List<Tool>();
 

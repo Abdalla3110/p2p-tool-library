@@ -14,21 +14,6 @@ public class LibrarianService : ILibrarianService
     private readonly AppDbContext _db;
     public LibrarianService(AppDbContext db) => _db = db;
 
-    public async Task<bool> ConfirmBookingAsync(int bookingId)
-    {
-        var b = await _db.Bookings.FindAsync(bookingId);
-        if (b is null || b.Status != BookingStatusEnum.WaitingHandover) return false;
-        b.Status = BookingStatusEnum.Confirmed;
-        b.UpdatedAt = DateTime.UtcNow;
-        _db.Notifications.Add(new Notification
-        {
-            UserId = b.BorrowerUserId, Type = "Booking", Title = "Booking approved",
-            Message = $"Your booking #{bookingId} was approved by the library — handover is scheduled.",
-            Priority = NotificationPriorityEnum.Normal, CreatedAt = DateTime.UtcNow,
-        });
-        await _db.SaveChangesAsync();
-        return true;
-    }
 
     public async Task<(bool Ok, string? Error)> VerifyHandoverAsync(int handoverId, string qrCode,
         bool matchesListing, bool accessories, bool noDamage, bool bothPresent,
@@ -66,34 +51,23 @@ public class LibrarianService : ILibrarianService
 
         if (h.Booking is not null)
         {
-            if (h.Type == HandoverTypeEnum.Pickup && h.Booking.Status == BookingStatusEnum.Confirmed)
+            if (h.Type == HandoverTypeEnum.Pickup && h.Booking.Status == BookingStatusEnum.Paid)
             {
                 h.Booking.Status = BookingStatusEnum.Active;
+                h.Booking.UpdatedAt = now;
                 if (h.Tool is not null) h.Tool.Status = ToolStatusEnum.Rented;
             }
             else if (h.Type == HandoverTypeEnum.Return && h.Booking.Status == BookingStatusEnum.Active)
             {
-                h.Booking.Status = BookingStatusEnum.Completed;
+                var conditionOk = matchesListing && accessories && noDamage;
+                h.Booking.Status = conditionOk ? BookingStatusEnum.Returned : BookingStatusEnum.Disputed;
+                h.Booking.ReturnedAt = now;
                 h.Booking.UpdatedAt = now;
-                if (h.Tool is not null) h.Tool.Status = ToolStatusEnum.Available;
+                if (h.Tool is not null)
+                    h.Tool.Status = conditionOk ? ToolStatusEnum.Available : ToolStatusEnum.Locked;
 
-                if (h.Booking.DepositStatus == DepositStatusEnum.Held)
-                {
-                    h.Booking.DepositStatus = DepositStatusEnum.Released;
-                    var lender = await _db.Users.FindAsync(h.Booking.LenderUserId);
-                    if (lender is not null)
-                    {
-                        lender.WalletBalance += h.Booking.DepositAmount;
-                        _db.Transactions.Add(new Transaction
-                        {
-                            UserId = lender.UserId, BookingId = h.Booking.BookingId,
-                            Type = TransactionTypeEnum.Deposit, Amount = h.Booking.DepositAmount,
-                            Status = TransactionStatusEnum.Released,
-                            Description = $"Deposit released — booking #{h.Booking.BookingId}",
-                            CreatedAt = now,
-                        });
-                    }
-                }
+                if (conditionOk)
+                    await ReleaseEscrowAsync(h.Booking, now);
 
                 var pendingRefs = await _db.Referrals
                     .Where(r => r.ReferredUserId == h.Booking.BorrowerUserId && r.Status == ReferralStatusEnum.Pending)
@@ -129,6 +103,61 @@ public class LibrarianService : ILibrarianService
         return (true, null);
     }
 
+    /// <summary>
+    /// Release escrow after a verified "سليمة" return: lender gets rental − platform fee,
+    /// borrower gets the deposit back, booking completes.
+    /// </summary>
+    private async Task ReleaseEscrowAsync(Booking booking, DateTime now)
+    {
+        var lender = await _db.Users.FindAsync(booking.LenderUserId);
+        var borrower = await _db.Users.FindAsync(booking.BorrowerUserId);
+        var payout = booking.RentalAmount - booking.PlatformFee;
+
+        if (lender is not null && payout > 0)
+        {
+            lender.WalletBalance += payout;
+            _db.Transactions.Add(new Transaction
+            {
+                UserId = lender.UserId, BookingId = booking.BookingId,
+                Type = TransactionTypeEnum.Payout, Amount = payout, BalanceAfter = lender.WalletBalance,
+                Status = TransactionStatusEnum.Completed,
+                Description = $"Rental payout — {booking.Tool?.Name} (booking #{booking.BookingId})",
+                Reference = $"PAY-{booking.BookingId}", CreatedAt = now,
+            });
+        }
+        if (borrower is not null && booking.DepositAmount > 0)
+        {
+            borrower.WalletBalance += booking.DepositAmount;
+            _db.Transactions.Add(new Transaction
+            {
+                UserId = borrower.UserId, BookingId = booking.BookingId,
+                Type = TransactionTypeEnum.EscrowRelease, Amount = booking.DepositAmount, BalanceAfter = borrower.WalletBalance,
+                Status = TransactionStatusEnum.Completed,
+                Description = $"Deposit returned — booking #{booking.BookingId}",
+                Reference = $"DEP-{booking.BookingId}", CreatedAt = now,
+            });
+        }
+
+        booking.Status = BookingStatusEnum.Completed;
+        booking.CompletedAt = now;
+        booking.DepositStatus = DepositStatusEnum.Refunded;
+        var dep = await _db.Deposits.FirstOrDefaultAsync(d => d.BookingId == booking.BookingId);
+        if (dep is not null) dep.Status = DepositStatusEnum.Refunded;
+
+        _db.Notifications.Add(new Notification
+        {
+            UserId = booking.LenderUserId, Type = "Payment", Title = "Payout received",
+            Message = $"Booking #{booking.BookingId} completed — {payout:0.00} EGP (rental minus commission) credited to your wallet.",
+            Priority = NotificationPriorityEnum.Normal, CreatedAt = now,
+        });
+        _db.Notifications.Add(new Notification
+        {
+            UserId = booking.BorrowerUserId, Type = "Payment", Title = "Deposit returned",
+            Message = $"Booking #{booking.BookingId} completed — your deposit of {booking.DepositAmount:0.00} EGP was returned to your wallet.",
+            Priority = NotificationPriorityEnum.Normal, CreatedAt = now,
+        });
+    }
+
     /* ---------------- dashboard + tasks ---------------- */
 
     public async Task<LibraryDashboard> GetDashboardAsync(int librarianUserId)
@@ -137,8 +166,7 @@ public class LibrarianService : ILibrarianService
         var dash = new LibraryDashboard
         {
             OpenDisputes = await _db.Disputes.CountAsync(d => openStatuses.Contains(d.Status)),
-            PendingAudits = await _db.InventoryAudits.CountAsync(a =>
-                a.Status == AuditStatusEnum.Pending || a.Status == AuditStatusEnum.PhotoSubmitted),
+            PendingAudits = 0,
             PendingTools = await _db.Tools.CountAsync(t => t.Status == ToolStatusEnum.PendingApproval),
             PendingKyc = await _db.Users.CountAsync(u => u.KycStatus == KycStatusEnum.Pending),
             TodayHandovers = await _db.Handovers.CountAsync(h =>
@@ -200,35 +228,6 @@ public class LibrarianService : ILibrarianService
             await _db.SaveChangesAsync();
         }
         return d;
-    }
-
-    /* ---------------- inventory audits ---------------- */
-
-    public async Task<List<InventoryAudit>> GetAuditsAsync(string? status)
-    {
-        var q = _db.InventoryAudits.Include(a => a.Tool).Include(a => a.OwnerUser).AsQueryable();
-        if (!string.IsNullOrEmpty(status) && status != "All"
-            && Enum.TryParse<AuditStatusEnum>(status, out var auditStatus))
-            q = q.Where(a => a.Status == auditStatus);
-        return await q.OrderBy(a => a.DueDate).ToListAsync();
-    }
-
-    public async Task<bool> ReviewAuditAsync(int auditId, string decision, string? notes, int reviewerUserId)
-    {
-        var a = await _db.InventoryAudits.FindAsync(auditId);
-        if (a is null) return false;
-        a.ReviewDecision = decision;
-        a.ReviewNotes = notes;
-        a.ReviewedByUserId = reviewerUserId;
-        a.ReviewedAt = DateTime.UtcNow;
-        a.Status = decision switch
-        {
-            "Approve" => AuditStatusEnum.Approved,
-            "Escalate" => AuditStatusEnum.Failed,
-            _ => AuditStatusEnum.Rejected,
-        };
-        await _db.SaveChangesAsync();
-        return true;
     }
 
     /* ---------------- handovers ---------------- */

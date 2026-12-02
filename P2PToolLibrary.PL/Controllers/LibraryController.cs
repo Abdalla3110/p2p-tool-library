@@ -90,30 +90,6 @@ public class LibraryController : Controller
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> ConfirmBooking(int id)
-    {
-        var ok = await _librarian.ConfirmBookingAsync(id);
-        if (ok) TempData["Success"] = "Booking confirmed.";
-        return RedirectToAction(nameof(Bookings));
-    }
-
-    /* ---------------- Inventory Audits ---------------- */
-
-    public async Task<IActionResult> Audits(string? status)
-    {
-        ViewBag.Status = status;
-        ViewBag.Audits = await _librarian.GetAuditsAsync(status);
-        ViewBag.Statuses = new[] { "Pending", "PhotoSubmitted", "Approved", "Rejected", "Failed" };
-        return View();
-    }
-
-    [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> ReviewAudit(int id, string decision, string? notes)
-    {
-        if (!await _librarian.ReviewAuditAsync(id, decision, notes, CurrentUserId)) return NotFound();
-        TempData["Success"] = "Audit reviewed.";
-        return RedirectToAction(nameof(Audits));
-    }
 
     /* ---------------- Handovers ---------------- */
 

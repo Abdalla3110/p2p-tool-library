@@ -45,6 +45,10 @@ public partial class Dispute
 
     public DateTime? ResolvedAt { get; set; }
 
+    public decimal? ResolutionAmount { get; set; }
+
+    public int? ResolvedByLibrarianId { get; set; }
+
     public DateTime CreatedAt { get; set; }
 
     public DateTime UpdatedAt { get; set; }

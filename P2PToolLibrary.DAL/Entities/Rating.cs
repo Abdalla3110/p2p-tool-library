@@ -19,9 +19,13 @@ public partial class Rating
 
     public string? Comment { get; set; }
 
+    public bool IsHidden { get; set; }
+
     public DateTime CreatedAt { get; set; }
 
     public virtual Booking Booking { get; set; } = null!;
+
+    public virtual ICollection<ReviewComplaint> ReviewComplaints { get; set; } = new List<ReviewComplaint>();
 
     public virtual User? RatedUser { get; set; }
 

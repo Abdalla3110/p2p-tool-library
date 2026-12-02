@@ -17,7 +17,6 @@
         {
             "Available" => "text-bg-success",
             "Rented" => "text-bg-info",
-            "Maintenance" => "text-bg-warning text-dark",
             "Locked" or "Unfit" => "text-bg-danger",
             _ => "text-bg-secondary",
         };
@@ -86,9 +85,6 @@
                             <li class="nav-item" role="presentation">
                                 <button class="nav-link" data-bs-toggle="tab" data-bs-target="#documents" type="button">Documents</button>
                             </li>
-                            <li class="nav-item" role="presentation">
-                                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#maintenance" type="button">Maintenance</button>
-                            </li>
                         </ul>
 
                         <div class="tab-content pt-3">
@@ -96,17 +92,7 @@
                                 <h2 class="h4">@Model.Card.Name</h2>
                                 <p class="text-muted"><i class="fas fa-map-marker-alt text-primary me-1"></i> @Model.Card.ZoneName • by @Model.Card.OwnerName</p>
                                 <p>@Model.Card.Description</p>
-                                @if (Model.SafetyCertificateExpiry.HasValue || Model.LastServiceAt.HasValue)
-                                {
-                                    <div class="alert alert-success d-flex align-items-center gap-2">
-                                        <i class="fas fa-shield-alt"></i>
-                                        <div>
-                                            Safety certificate @(Model.SafetyCertificateExpiry.HasValue ? $"valid until {Model.SafetyCertificateExpiry:yyyy-MM-dd}" : "on file")
-                                            @(Model.LastServiceAt.HasValue ? $". Last maintenance: {Model.LastServiceAt:yyyy-MM-dd}." : ".")
-                                        </div>
-                                    </div>
-                                }
-                            </div>
+                                                            </div>
                             <div class="tab-pane fade" id="specs">
                                 <ul class="list-group list-group-flush">
                                     <li class="list-group-item d-flex justify-content-between"><span>Brand</span><strong>@(Model.Card.Brand ?? "—")</strong></li>
@@ -143,20 +129,7 @@
                                     </div>
                                 </div>
                             </div>
-                            <div class="tab-pane fade" id="maintenance">
-                                @if (Model.RecentMaintenance.Count == 0)
-                                {
-                                    <p class="text-muted">No maintenance records yet.</p>
-                                }
-                                else
-                                {
-                                    <div class="timeline">
-                                        @foreach (var m in Model.RecentMaintenance)
-                                        {
-                                            <div class="d-flex gap-3 mb-3">
-                                                <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center" style="width:36px;height:36px;flex:0 0 36px;"><i class="fas fa-check"></i></div>
-                                                <div><strong>@m.Type @(m.Description != null ? "— " + m.Description : "")</strong><div class="text-muted small">@m.CreatedAt.ToString("yyyy-MM-dd") • @m.Status</div></div>
-                                            </div>
+                            
                                         }
                                     </div>
                                 }

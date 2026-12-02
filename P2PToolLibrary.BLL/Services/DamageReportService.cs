@@ -33,7 +33,7 @@ public class DamageReportService : IDamageReportService
             ReportedByUserId = userId,
             Description = description,
             PhotoUrl = photoUrl,
-            Status = DamageReportStatusEnum.Submitted,
+            Status = DamageReportStatusEnum.Open,
             CreatedAt = DateTime.UtcNow,
         };
         _db.DamageReports.Add(report);
@@ -46,7 +46,7 @@ public class DamageReportService : IDamageReportService
             againstUserId: otherId,
             damagePhotoUrl: photoUrl);
         report.DisputeId = dispute.DisputeId;
-        report.Status = DamageReportStatusEnum.LinkedToDispute;
+        report.Status = DamageReportStatusEnum.InReview;
         await _db.SaveChangesAsync();
 
         return new DamageReportResult { Success = true };

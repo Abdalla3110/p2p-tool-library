@@ -101,9 +101,6 @@ public class ToolService : IToolService
             OwnerTier = (tool.OwnerUser?.Tier ?? MembershipTierEnum.Member).ToString(),
             OwnerTrustScore = tool.OwnerUser?.TrustScore ?? 0,
             OwnerUserId = tool.OwnerUserId,
-            RecentMaintenance = await _db.MaintenanceRecords
-                .Where(m => m.ToolId == toolId)
-                .OrderByDescending(m => m.CreatedAt).Take(5).ToListAsync(),
             UpcomingAvailability = await _db.ToolAvailabilities
                 .Where(a => a.ToolId == toolId && a.Date >= DateOnly.FromDateTime(DateTime.Today))
                 .OrderBy(a => a.Date).Take(60).ToListAsync(),

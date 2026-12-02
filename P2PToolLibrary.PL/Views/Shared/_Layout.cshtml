@@ -8,7 +8,6 @@
     {
         "Admin" => Url.Action("Index", "Admin"),
         "Librarian" => Url.Action("Index", "Library"),
-        "Technician" => Url.Action("Index", "Maintenance"),
         _ => Url.Action("Index", "Member"),
     };
 }
@@ -64,11 +63,10 @@
                                     }
                                     @if (role == "Technician")
                                     {
-                                        <li><a class="dropdown-item" asp-controller="Maintenance" asp-action="Tools"><i class="fas fa-heart-pulse"></i> Tool Health</a></li>
-                                        <li><a class="dropdown-item" asp-controller="Maintenance" asp-action="Records"><i class="fas fa-clipboard-list"></i> Records</a></li>
-                                        <li><a class="dropdown-item" asp-controller="Maintenance" asp-action="Repairs"><i class="fas fa-truck"></i> External Repairs</a></li>
-                                        <li><a class="dropdown-item" asp-controller="Maintenance" asp-action="Disposals"><i class="fas fa-trash"></i> Disposals</a></li>
-                                        <li><a class="dropdown-item" asp-controller="Maintenance" asp-action="Profile"><i class="fas fa-id-badge"></i> My Profile</a></li>
+
+
+
+
                                     }
                                     @if (role is "Librarian" or "Admin")
                                     {

@@ -6,5 +6,6 @@ public enum HandoverStatusEnum
     PendingQR,
     Verified,
     FailedScan,
+    ManualOverride,
     Expired
 }

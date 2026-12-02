@@ -15,8 +15,6 @@ public partial class Zone
 
     public virtual ICollection<Broadcast> Broadcasts { get; set; } = new List<Broadcast>();
 
-    public virtual ICollection<InventoryAudit> InventoryAudits { get; set; } = new List<InventoryAudit>();
-
     public virtual ICollection<LibrarianTask> LibrarianTasks { get; set; } = new List<LibrarianTask>();
 
     public virtual User? LibrarianUser { get; set; }

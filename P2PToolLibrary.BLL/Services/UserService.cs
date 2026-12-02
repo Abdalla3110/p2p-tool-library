@@ -22,7 +22,7 @@ public class UserService : IUserService
     public async Task<MemberDashboard> GetDashboardAsync(int userId)
     {
         var today = DateOnly.FromDateTime(DateTime.Today);
-        var activeStatuses = new[] { BookingStatusEnum.Pending, BookingStatusEnum.Confirmed, BookingStatusEnum.Active };
+        var activeStatuses = new[] { BookingStatusEnum.Pending, BookingStatusEnum.Approved, BookingStatusEnum.Active };
         return new MemberDashboard
         {
             User = await _db.Users.Include(u => u.Zone).FirstOrDefaultAsync(u => u.UserId == userId),
@@ -30,7 +30,7 @@ public class UserService : IUserService
             ActiveLoans = await _db.Bookings.CountAsync(b => b.BorrowerUserId == userId && activeStatuses.Contains(b.Status)),
             ActiveLends = await _db.Bookings.CountAsync(b => b.LenderUserId == userId && activeStatuses.Contains(b.Status)),
             Upcoming = await _db.Bookings.Include(b => b.Tool)
-                .Where(b => b.BorrowerUserId == userId && b.Status == BookingStatusEnum.Confirmed && b.PickupDate >= today)
+                .Where(b => b.BorrowerUserId == userId && b.Status == BookingStatusEnum.Approved && b.PickupDate >= today)
                 .OrderBy(b => b.PickupDate).Take(5).ToListAsync(),
             Notifications = await _db.Notifications.Where(n => n.UserId == userId)
                 .OrderByDescending(n => n.CreatedAt).Take(5).ToListAsync(),
@@ -84,7 +84,7 @@ public class UserService : IUserService
             user.KycNationalId = kycNationalId.Trim();
             kycChanged = true;
         }
-        if (kycChanged && user.KycStatus != KycStatusEnum.Verified)
+        if (kycChanged && user.KycStatus != KycStatusEnum.Approved)
             user.KycStatus = KycStatusEnum.Pending;
 
         await _db.SaveChangesAsync();
@@ -153,7 +153,7 @@ public class UserService : IUserService
     {
         var u = await _db.Users.FindAsync(userId);
         if (u is null) return;
-        u.KycStatus = approve ? KycStatusEnum.Verified : KycStatusEnum.Rejected;
+        u.KycStatus = approve ? KycStatusEnum.Approved : KycStatusEnum.Rejected;
         u.IsVerified = approve;
         u.KycReviewedByUserId = reviewerUserId;
         u.KycReviewedAt = DateTime.UtcNow;

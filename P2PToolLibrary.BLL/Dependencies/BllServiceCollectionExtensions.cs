@@ -1,4 +1,3 @@
-using BLL.Jobs;
 using BLL.Services;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -18,7 +17,6 @@ public static class BllServiceCollectionExtensions
         services.AddScoped<Interfaces.IDepositService, DepositService>();
         services.AddScoped<Interfaces.IPromoCodeService, PromoCodeService>();
         services.AddScoped<Interfaces.ILibrarianService, LibrarianService>();
-        services.AddScoped<Interfaces.IMaintenanceService, MaintenanceService>();
         services.AddScoped<Interfaces.IReportService, ReportService>();
         services.AddScoped<Interfaces.IReviewService, ReviewService>();
         services.AddScoped<Interfaces.IPenaltyService, PenaltyService>();
@@ -30,8 +28,6 @@ public static class BllServiceCollectionExtensions
         services.AddScoped<Interfaces.IClaimService, ClaimService>();
         services.AddScoped<Interfaces.IAdminService, AdminService>();
 
-        services.AddHostedService<LateReturnJob>();
-        services.AddHostedService<MaintenanceReminderJob>();
 
         return services;
     }

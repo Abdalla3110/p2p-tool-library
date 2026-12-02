@@ -331,7 +331,7 @@ public async Task<IActionResult> Details(int id)
             Tool = booking.Tool,
             Borrower = booking.BorrowerUser,
             Lender = booking.LenderUser,
-            CanCancel = isParty && booking.Status is BookingStatusEnum.Pending or BookingStatusEnum.Confirmed or BookingStatusEnum.WaitingHandover,
+            CanCancel = isParty && booking.Status is BookingStatusEnum.Pending or BookingStatusEnum.Approved or BookingStatusEnum.Approved,
             HasRated = hasRated,
             Handovers = booking.Handovers.OrderBy(h => h.Type).ToList(),
         });
@@ -353,7 +353,7 @@ public async Task<IActionResult> Checkout(int id)
         var booking = await _reservations.GetBookingForCheckoutAsync(id);
         if (booking is null) return NotFound();
         if (booking.BorrowerUserId != CurrentUserId) return Forbid();
-        if (booking.Status is not (BookingStatusEnum.Pending or BookingStatusEnum.Confirmed))
+        if (booking.Status is not (BookingStatusEnum.Pending or BookingStatusEnum.Approved))
             return RedirectToAction(nameof(Details), new { id });
 
         ViewBag.Wallet = await _users.GetWalletBalanceAsync(CurrentUserId);

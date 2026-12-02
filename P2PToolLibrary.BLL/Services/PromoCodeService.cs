@@ -16,7 +16,7 @@ public class PromoCodeService : IPromoCodeService
             .FirstOrDefaultAsync(b => b.BookingId == bookingId);
         if (booking is null) return new PromoResult { Error = "NOT_FOUND" };
         if (booking.BorrowerUserId != userId) return new PromoResult { Error = "FORBIDDEN" };
-        if (booking.Status is not (BookingStatusEnum.Pending or BookingStatusEnum.Confirmed))
+        if (booking.Status is not (BookingStatusEnum.Pending or BookingStatusEnum.Approved))
             return new PromoResult { Error = "BAD_STATUS" };
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);

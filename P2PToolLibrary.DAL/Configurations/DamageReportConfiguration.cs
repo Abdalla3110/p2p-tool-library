@@ -15,7 +15,7 @@ public class DamageReportConfiguration : IEntityTypeConfiguration<DamageReport>
             entity.Property(e => e.PhotoUrl).HasMaxLength(500);
             entity.Property(e => e.Status)
                 .HasMaxLength(20)
-                .HasDefaultValue(DamageReportStatusEnum.Submitted);
+                .HasDefaultValue(DamageReportStatusEnum.Open);
 
             entity.HasOne(d => d.Booking).WithMany(p => p.DamageReports)
                 .HasForeignKey(d => d.BookingId)

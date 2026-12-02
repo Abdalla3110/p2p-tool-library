@@ -33,9 +33,9 @@
                                     <td>@b.PickupDate.ToString("yyyy-MM-dd") → @b.ReturnDate.ToString("yyyy-MM-dd")</td>
                                     <td>@b.TotalAmount.ToString("0") EGP</td>
                                     <td>@b.DepositAmount.ToString("0") EGP (@b.DepositStatus)</td>
-                                    <td><span class="badge @(b.Status == BookingStatusEnum.Completed ? "text-bg-success" : b.Status == BookingStatusEnum.Cancelled ? "text-bg-danger" : (b.Status == BookingStatusEnum.Active || b.Status == BookingStatusEnum.Confirmed) ? "text-bg-primary" : "text-bg-warning text-dark")">@b.Status</span></td>
+                                    <td><span class="badge @(b.Status == BookingStatusEnum.Completed ? "text-bg-success" : b.Status == BookingStatusEnum.Cancelled ? "text-bg-danger" : (b.Status == BookingStatusEnum.Active || b.Status == BookingStatusEnum.Approved) ? "text-bg-primary" : "text-bg-warning text-dark")">@b.Status</span></td>
                                     <td>
-    @if (b.Status == BookingStatusEnum.WaitingHandover)
+    @if (b.Status == BookingStatusEnum.Approved)
     {
         <form asp-action="ConfirmBooking" asp-route-id="@b.BookingId" method="post" class="d-inline">
             @Html.AntiForgeryToken()

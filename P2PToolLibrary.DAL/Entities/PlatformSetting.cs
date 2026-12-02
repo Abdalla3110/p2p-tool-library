@@ -31,6 +31,20 @@ public partial class PlatformSetting
 
     public bool WeeklyMaintenanceRemindersEnabled { get; set; }
 
+    public int PaymentDeadlineHours { get; set; }
+
+    public int DebtDeadlineDays { get; set; }
+
+    public decimal CancellationFeePercent { get; set; }
+
+    public int CancellationGraceHours { get; set; }
+
+    public decimal LateFineDay1Amount { get; set; }
+
+    public decimal LateFineDay2Amount { get; set; }
+
+    public decimal LateFineWeekAmount { get; set; }
+
     public bool PlatformPaused { get; set; }
 
     public DateTime UpdatedAt { get; set; }

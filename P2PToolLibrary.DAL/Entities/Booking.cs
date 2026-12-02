@@ -57,6 +57,20 @@ public partial class Booking
 
     public DateTime CreatedAt { get; set; }
 
+    public DateTime? OwnerApprovedAt { get; set; }
+
+    public DateTime? PaymentDeadlineAt { get; set; }
+
+    public DateTime? PaidAt { get; set; }
+
+    public DateTime? ReturnedAt { get; set; }
+
+    public DateTime? CompletedAt { get; set; }
+
+    public decimal RefundAmount { get; set; }
+
+    public decimal CancellationFeeAmount { get; set; }
+
     public DateTime UpdatedAt { get; set; }
 
     public virtual User BorrowerUser { get; set; } = null!;
@@ -64,6 +78,8 @@ public partial class Booking
     public virtual ICollection<Conversation> Conversations { get; set; } = new List<Conversation>();
 
     public virtual ICollection<DamageReport> DamageReports { get; set; } = new List<DamageReport>();
+
+    public virtual ICollection<Debt> Debts { get; set; } = new List<Debt>();
 
     public virtual Deposit? Deposit { get; set; }
 

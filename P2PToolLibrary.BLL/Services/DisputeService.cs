@@ -49,7 +49,7 @@ public class DisputeService : IDisputeService
         };
         _db.Disputes.Add(dispute);
 
-        if (booking.Status is BookingStatusEnum.Active or BookingStatusEnum.Completed or BookingStatusEnum.Confirmed)
+        if (booking.Status is BookingStatusEnum.Active or BookingStatusEnum.Completed or BookingStatusEnum.Approved)
         {
             booking.Status = BookingStatusEnum.Disputed;
             booking.UpdatedAt = now;

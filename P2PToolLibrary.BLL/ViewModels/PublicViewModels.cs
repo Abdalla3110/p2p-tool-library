@@ -62,7 +62,6 @@ public class ToolDetailsViewModel
     public string OwnerTier { get; set; } = string.Empty;
     public int OwnerTrustScore { get; set; }
     public int OwnerUserId { get; set; }
-    public List<MaintenanceRecord> RecentMaintenance { get; set; } = new();
     public List<ToolAvailability> UpcomingAvailability { get; set; } = new();
     public List<ToolPhoto> Photos { get; set; } = new();
     public bool IsOwner { get; set; }

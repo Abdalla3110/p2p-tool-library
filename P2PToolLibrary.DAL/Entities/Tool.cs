@@ -65,6 +65,12 @@ public partial class Tool
 
     public bool IsHighValue { get; set; }
 
+    public decimal? EstimatedValue { get; set; }
+
+    public double? LocationLat { get; set; }
+
+    public double? LocationLong { get; set; }
+
     public bool IsActive { get; set; }
 
     public DateTime CreatedAt { get; set; }
@@ -79,21 +85,17 @@ public partial class Tool
 
     public virtual ICollection<DamageReport> DamageReports { get; set; } = new List<DamageReport>();
 
-    public virtual ICollection<Disposal> Disposals { get; set; } = new List<Disposal>();
 
     public virtual ICollection<Dispute> Disputes { get; set; } = new List<Dispute>();
 
-    public virtual ICollection<ExternalRepair> ExternalRepairs { get; set; } = new List<ExternalRepair>();
 
     public virtual ICollection<Handover> Handovers { get; set; } = new List<Handover>();
 
     public virtual ICollection<InsuranceClaim> InsuranceClaims { get; set; } = new List<InsuranceClaim>();
 
-    public virtual ICollection<InventoryAudit> InventoryAudits { get; set; } = new List<InventoryAudit>();
 
     public virtual ICollection<LateReturn> LateReturns { get; set; } = new List<LateReturn>();
 
-    public virtual ICollection<MaintenanceRecord> MaintenanceRecords { get; set; } = new List<MaintenanceRecord>();
 
     public virtual User OwnerUser { get; set; } = null!;
 
