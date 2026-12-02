@@ -103,13 +103,27 @@ public async Task<IActionResult> Availability(int id, int? month)
 public async Task<IActionResult> Tools(BrowseToolsViewModel f)
     {
         var query = await _tools.GetBrowseQueryAsync(f);
-
         const int pageSize = 12;
-        var total = await query.CountAsync();
-        var tools = await query.Skip((f.Page - 1) * pageSize).Take(pageSize).ToListAsync();
+        List<Tool> tools; int total;
 
-        if (f.Sort == "nearest" && f.Lat.HasValue && f.Lng.HasValue)
-            tools = tools.OrderBy(t => DistanceKm(f.Lat.Value, f.Lng.Value, t.LocationLat ?? 999, t.LocationLong ?? 999)).ToList();
+        if (f.Lat.HasValue && f.Lng.HasValue)
+        {
+            // exact haversine filter: bounding box in SQL, precise distance here
+            var radius = Math.Clamp(f.RadiusKm, 1, 5);
+            var candidates = await query.ToListAsync();
+            var withDist = candidates
+                .Select(t => (Tool: t, Km: DistanceKm(f.Lat.Value, f.Lng.Value, t.LocationLat ?? 999, t.LocationLong ?? 999)))
+                .Where(x => x.Km <= radius)
+                .OrderBy(x => x.Km).ToList();
+            total = withDist.Count;
+            tools = withDist.Skip((f.Page - 1) * pageSize).Take(pageSize).Select(x => x.Tool).ToList();
+        }
+        else
+        {
+            total = await query.CountAsync();
+            tools = await query.Skip((f.Page - 1) * pageSize).Take(pageSize).ToListAsync();
+        }
+
         f.Tools = tools.Select(ToolCardViewModel.FromTool).ToList();
         f.TotalCount = total;
         f.PageSize = pageSize;

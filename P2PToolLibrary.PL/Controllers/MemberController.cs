@@ -209,7 +209,7 @@ public async Task<IActionResult> Profile()
     }
 
 [HttpPost, ValidateAntiForgeryToken]
-public async Task<IActionResult> Profile(ProfileViewModel m, IFormFile? kycIdPhoto, IFormFile? kycSelfie, string? kycNationalId)
+public async Task<IActionResult> Profile(ProfileViewModel m, IFormFile? kycIdPhoto, IFormFile? kycSelfie, IFormFile? kycIdBackPhoto, string? kycNationalId)
     {
         var uid = CurrentUserId;
         if (await _users.GetProfileAsync(uid) is null) return Forbid();
@@ -225,8 +225,10 @@ public async Task<IActionResult> Profile(ProfileViewModel m, IFormFile? kycIdPho
             kycIdPath = await _users.SaveKycPhotoAsync(uid, kycIdPhoto, "id");
         if (kycSelfie is { Length: > 0 })
             kycSelfiePath = await _users.SaveKycPhotoAsync(uid, kycSelfie, "selfie");
+        var kycIdBackPath = kycIdBackPhoto is { Length: > 0 }
+            ? await _users.SaveKycPhotoAsync(uid, kycIdBackPhoto, "idback") : null;
 
-        await _users.UpdateProfileAsync(uid, m, kycIdPath, kycSelfiePath, kycNationalId);
+        await _users.UpdateProfileAsync(uid, m, kycIdPath, kycSelfiePath, kycIdBackPath, kycNationalId);
         TempData["Success"] = "Profile updated.";
         return RedirectToAction(nameof(Profile));
     }
@@ -286,6 +288,21 @@ public async Task<IActionResult> TopUp(decimal amount)
         var balance = await _users.TopUpAsync(CurrentUserId, amount);
         if (balance == 0) return Forbid();
         TempData["Success"] = $"Wallet topped up by {amount:0.00} EGP.";
+        return RedirectToAction(nameof(Wallet));
+    }
+
+[HttpPost, ValidateAntiForgeryToken]
+public async Task<IActionResult> PayDebt(decimal amount)
+    {
+        var (ok, err, paid) = await _users.PayDebtAsync(CurrentUserId, amount);
+        TempData[ok ? "Success" : "Error"] = ok ? $"Paid {paid:0.00} EGP toward your debt."
+            : err switch
+            {
+                "NO_DEBT" => "You have no outstanding debt.",
+                "FROZEN" => "Your account is frozen.",
+                "INSUFFICIENT" => "Insufficient wallet balance.",
+                _ => "Payment failed."
+            };
         return RedirectToAction(nameof(Wallet));
     }
 

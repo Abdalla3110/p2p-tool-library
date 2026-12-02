@@ -63,7 +63,7 @@ public class UserService : IUserService
     }
 
     public async Task UpdateProfileAsync(int userId, ProfileViewModel model,
-        string? kycIdPath, string? kycSelfiePath, string? kycNationalId)
+        string? kycIdPath, string? kycSelfiePath, string? kycIdBackPath, string? kycNationalId)
     {
         var user = await _db.Users.FindAsync(userId);
         if (user is null) return;
@@ -80,6 +80,19 @@ public class UserService : IUserService
         var kycChanged = false;
         if (kycIdPath is not null) { user.KycIdPhotoUrl = kycIdPath; kycChanged = true; }
         if (kycSelfiePath is not null) { user.KycSelfiePhotoUrl = kycSelfiePath; kycChanged = true; }
+
+        // KycDocument audit trail — keep latest submission with all three images
+        if (kycIdPath is not null || kycSelfiePath is not null || kycIdBackPath is not null)
+        {
+            var doc = await _db.KycDocuments
+                .Where(d => d.UserId == userId && d.Status == KycStatusEnum.Pending)
+                .OrderByDescending(d => d.KycDocumentId).FirstOrDefaultAsync()
+                ?? new KycDocument { UserId = userId, CreatedAt = DateTime.UtcNow };
+            doc.IdCardFrontPath = kycIdPath ?? user.KycIdPhotoUrl ?? string.Empty;
+            doc.SelfiePath = kycSelfiePath ?? user.KycSelfiePhotoUrl ?? string.Empty;
+            doc.IdCardBackPath = kycIdBackPath ?? doc.IdCardBackPath;
+            if (doc.KycDocumentId == 0) _db.KycDocuments.Add(doc);
+        }
         if (!string.IsNullOrWhiteSpace(kycNationalId))
         {
             user.KycNationalId = kycNationalId.Trim();
@@ -105,6 +118,40 @@ public class UserService : IUserService
         });
         await _db.SaveChangesAsync();
         return user.WalletBalance;
+    }
+
+    /// <summary>Pay outstanding debts from wallet balance (oldest deadline first).</summary>
+    public async Task<(bool Ok, string? Error, decimal Paid)> PayDebtAsync(int userId, decimal amount)
+    {
+        var user = await _db.Users.FindAsync(userId);
+        if (user is null) return (false, "NOT_FOUND", 0);
+        if (user.DebtBalance <= 0) return (false, "NO_DEBT", 0);
+        if (user.IsFrozen) return (false, "FROZEN", 0);
+        var pay = Math.Min(amount, Math.Min(user.DebtBalance, user.WalletBalance));
+        if (pay <= 0) return (false, "INSUFFICIENT", 0);
+
+        var now = DateTime.UtcNow;
+        var debts = await _db.Debts.Where(d => d.UserId == userId && d.Status == DebtStatusEnum.Active)
+            .OrderBy(d => d.DeadlineAt).ToListAsync();
+        var remaining = pay;
+        foreach (var debt in debts)
+        {
+            if (remaining <= 0) break;
+            var applied = Math.Min(remaining, debt.Amount);
+            debt.Amount -= applied;
+            remaining -= applied;
+            if (debt.Amount <= 0) { debt.Status = DebtStatusEnum.Paid; debt.PaidAt = now; }
+        }
+        user.DebtBalance -= pay;
+        user.WalletBalance -= pay;
+        _db.Transactions.Add(new Transaction
+        {
+            UserId = userId, Type = TransactionTypeEnum.DebtPayment, Amount = -pay,
+            BalanceAfter = user.WalletBalance, Status = TransactionStatusEnum.Completed,
+            Description = "Debt payment", Reference = $"DBT-{Guid.NewGuid():N}"[..12], CreatedAt = now,
+        });
+        await _db.SaveChangesAsync();
+        return (true, null, pay);
     }
 
     /// <summary>
@@ -220,10 +267,14 @@ public class UserService : IUserService
             (target.Zone?.LibrarianUserId == requesterUserId);
         if (!allowed) return (false, "FORBIDDEN", null, null);
 
-        var stored = type switch
+        string? stored = type switch
         {
             "id" => target.KycIdPhotoUrl,
             "selfie" => target.KycSelfiePhotoUrl,
+            "back" => (await _db.KycDocuments
+                .Where(d => d.UserId == targetUserId)
+                .OrderByDescending(d => d.KycDocumentId)
+                .Select(d => d.IdCardBackPath).FirstOrDefaultAsync()),
             _ => null
         };
         if (string.IsNullOrEmpty(stored)) return (false, "NOT_FOUND", null, null);
@@ -256,6 +307,14 @@ public class UserService : IUserService
         u.IsVerified = approve;
         u.KycReviewedByUserId = reviewerUserId;
         u.KycReviewedAt = DateTime.UtcNow;
+        var doc = await _db.KycDocuments.Where(d => d.UserId == userId)
+            .OrderByDescending(d => d.KycDocumentId).FirstOrDefaultAsync();
+        if (doc is not null)
+        {
+            doc.Status = u.KycStatus;
+            doc.ReviewedByLibrarianId = reviewerUserId;
+            doc.ReviewedAt = DateTime.UtcNow;
+        }
         _db.Notifications.Add(new Notification
         {
             UserId = u.UserId, Type = "System",

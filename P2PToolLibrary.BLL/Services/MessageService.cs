@@ -31,6 +31,15 @@ public class MessageService : IMessageService
         var tool = await _db.Tools.Include(t => t.OwnerUser).FirstOrDefaultAsync(t => t.ToolId == toolId);
         if (tool is null || tool.OwnerUserId == userId) return null;
 
+        // spec: private chat opens only after payment — require a paid booking with this owner
+        var paidStatuses = new[] { BookingStatusEnum.Paid, BookingStatusEnum.Active,
+            BookingStatusEnum.Returned, BookingStatusEnum.Completed, BookingStatusEnum.Disputed };
+        var hasPaidBooking = await _db.Bookings.AnyAsync(b => b.ToolId == toolId &&
+            ((b.BorrowerUserId == userId && b.LenderUserId == tool.OwnerUserId) ||
+             (b.BorrowerUserId == tool.OwnerUserId && b.LenderUserId == userId)) &&
+            paidStatuses.Contains(b.Status));
+        if (!hasPaidBooking) return null;
+
         var existing = await _db.Conversations.FirstOrDefaultAsync(c =>
             c.ToolId == toolId &&
             ((c.User1Id == userId && c.User2Id == tool.OwnerUserId) ||
