@@ -51,6 +51,16 @@ public class ToolService : IToolService
         }
         if (f.CategoryId.HasValue) query = query.Where(t => t.CategoryId == f.CategoryId);
         if (f.ZoneId.HasValue) query = query.Where(t => t.ZoneId == f.ZoneId);
+        if (f.Lat.HasValue && f.Lng.HasValue)
+        {
+            var radius = Math.Clamp(f.RadiusKm, 1, 5); // spec: max 5 km
+            var dLat = radius / 111.0;
+            var dLng = radius / (111.0 * Math.Max(0.01, Math.Cos(f.Lat.Value * Math.PI / 180.0)));
+            var lat = f.Lat.Value; var lng = f.Lng.Value;
+            query = query.Where(t => t.LocationLat != null && t.LocationLong != null &&
+                t.LocationLat >= lat - dLat && t.LocationLat <= lat + dLat &&
+                t.LocationLong >= lng - dLng && t.LocationLong <= lng + dLng);
+        }
         if (f.MinPrice.HasValue) query = query.Where(t => t.PricePerDay >= f.MinPrice);
         if (f.MaxPrice.HasValue) query = query.Where(t => t.PricePerDay <= f.MaxPrice);
 

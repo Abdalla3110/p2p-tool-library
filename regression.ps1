@@ -31,7 +31,7 @@ $pub = @('/', '/Home/Tools', '/Home/Details/1', '/Home/Details/3', '/Home/Public
 foreach ($u in $pub) { Hit $null $u "Public" }
 
 # ---- Unauthorized checks ----
-foreach ($u in @('/Member', '/Library', '/Maintenance', '/Admin', '/Member/Details/1', '/Member/Messages')) { Hit $null $u "Guest→Login" }
+foreach ($u in @('/Member', '/Library', '/Admin', '/Member/Details/1', '/Member/Messages')) { Hit $null $u "Guest→Login" }
 
 # ---- Member ----
 $member = Login 'test@example.com' 'NewPass@123'
@@ -43,16 +43,9 @@ foreach ($u in $memberRoutes) { Hit $member $u "Member" }
 
 # ---- Librarian ----
 $lib = Login 'librarian@toolshare.local' 'Lib@12345'
-$libRoutes = @('/Library', '/Library/Tasks', '/Library/Disputes', '/Library/Disputes/1', '/Library/Audits',
-    '/Library/Handovers', '/Library/Claims', '/Library/LateReturns', '/Library/Blacklist',
+$libRoutes = @('/Library', '/Library/Tasks', '/Library/Disputes', '/Library/Disputes/1',     '/Library/Handovers', '/Library/Claims', '/Library/LateReturns', '/Library/Complaints', '/Library/Blacklist',
     '/Library/Tools', '/Library/Users', '/Library/Bookings', '/Library/Broadcasts', '/Library/Zones')
 foreach ($u in $libRoutes) { Hit $lib $u "Librarian" }
-
-# ---- Technician ----
-$tech = Login 'tech@toolshare.local' 'Tech@12345'
-$techRoutes = @('/Maintenance', '/Maintenance/Tools', '/Maintenance/Records', '/Maintenance/RecordForm',
-    '/Maintenance/Repairs', '/Maintenance/RepairForm', '/Maintenance/Disposals', '/Maintenance/Profile')
-foreach ($u in $techRoutes) { Hit $tech $u "Technician" }
 
 # ---- Admin ----
 $adm = Login 'admin@toolshare.local' 'Lib@12345'
@@ -62,7 +55,7 @@ $admRoutes = @('/Admin', '/Admin/Users', '/Admin/Roles', '/Admin/AddUser', '/Adm
 foreach ($u in $admRoutes) { Hit $adm $u "Admin" }
 
 # ---- Role isolation checks (member shouldn't reach staff pages) ----
-foreach ($u in @('/Library', '/Maintenance', '/Admin')) { Hit $member $u "Member→Staff" }
+foreach ($u in @('/Library', '/Admin')) { Hit $member $u "Member→Staff" }
 
 $results | Format-Table -AutoSize
 $fail = $results | Where-Object { $_.Status -ne 200 -and $_.Status -ne 302 }

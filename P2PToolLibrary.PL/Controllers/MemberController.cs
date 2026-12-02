@@ -172,6 +172,7 @@ public async Task<IActionResult> ToolSave(ToolFormViewModel m, List<IFormFile>? 
 public async Task<IActionResult> Bookings()
     {
         var bookings = await _reservations.GetMyBookingsAsync(CurrentUserId);
+        ViewBag.OwnerRequests = await _reservations.GetOwnerRequestsAsync(CurrentUserId);
         return View(bookings);
     }
 

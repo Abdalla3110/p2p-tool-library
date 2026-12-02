@@ -14,15 +14,17 @@ public class LibraryController : Controller
     private readonly IToolService _tools;
     private readonly IReservationService _reservations;
     private readonly IZoneService _zones;
+    private readonly IReviewService _reviews;
 
     public LibraryController(ILibrarianService librarian, IUserService users, IToolService tools,
-        IReservationService reservations, IZoneService zones)
+        IReservationService reservations, IZoneService zones, IReviewService reviews)
     {
         _librarian = librarian;
         _users = users;
         _tools = tools;
         _reservations = reservations;
         _zones = zones;
+        _reviews = reviews;
     }
 
     private int CurrentUserId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
@@ -88,8 +90,6 @@ public class LibraryController : Controller
         TempData["Success"] = "Dispute resolved.";
         return RedirectToAction(nameof(Disputes));
     }
-
-    [HttpPost, ValidateAntiForgeryToken]
 
     /* ---------------- Handovers ---------------- */
 
@@ -272,5 +272,25 @@ public class LibraryController : Controller
         ViewBag.MemberCounts = overview.ToDictionary(r => r.Zone.ZoneId, r => r.MemberCount);
         ViewBag.ToolCounts = overview.ToDictionary(r => r.Zone.ZoneId, r => r.ToolCount);
         return View();
+    }
+
+    /* ---------------- Review complaints ---------------- */
+
+    public async Task<IActionResult> Complaints(string? status)
+    {
+        ViewBag.Status = status;
+        ViewBag.Complaints = await _reviews.GetComplaintsAsync(status);
+        ViewBag.Statuses = new[] { "Pending", "Approved", "Rejected" };
+        return View();
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> DecideComplaint(int id, bool hideReview, string? decision)
+    {
+        var ok = await _reviews.DecideComplaintAsync(id, hideReview, decision, CurrentUserId);
+        TempData[ok ? "Success" : "Error"] = ok
+            ? (hideReview ? "Complaint upheld — review hidden." : "Complaint dismissed.")
+            : "Could not decide this complaint.";
+        return RedirectToAction(nameof(Complaints));
     }
 }

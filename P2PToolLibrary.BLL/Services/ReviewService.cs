@@ -77,7 +77,7 @@ public class ReviewService : IReviewService
 
     public async Task<List<Rating>> GetReceivedAsync(int userId) =>
         await _db.Ratings.Include(r => r.RaterUser).Include(r => r.Booking)
-            .Where(r => r.RatedUserId == userId).OrderByDescending(r => r.CreatedAt).ToListAsync();
+            .Where(r => r.RatedUserId == userId && !r.IsHidden).OrderByDescending(r => r.CreatedAt).ToListAsync();
 
     public async Task<List<Rating>> GetGivenAsync(int userId) =>
         await _db.Ratings.Include(r => r.RatedUser).Include(r => r.Booking)
@@ -86,4 +86,45 @@ public class ReviewService : IReviewService
     public async Task<bool> HasRatedBookingAsync(int bookingId, int raterId, int ratedUserId) =>
         await _db.Ratings.AnyAsync(r =>
             r.BookingId == bookingId && r.RaterUserId == raterId && r.RatedUserId == ratedUserId);
+
+    /// <summary>Report an abusive review — librarian decides hide (not delete).</summary>
+    public async Task<(bool Ok, string? Error)> ReportReviewAsync(int ratingId, int reporterId, string reason, string? description)
+    {
+        var rating = await _db.Ratings.Include(r => r.RaterUser).FirstOrDefaultAsync(r => r.RatingId == ratingId);
+        if (rating is null) return (false, "NOT_FOUND");
+        if (rating.RaterUserId == reporterId) return (false, "OWN_REVIEW");
+        if (await _db.ReviewComplaints.AnyAsync(c => c.RatingId == ratingId && c.ReporterUserId == reporterId))
+            return (false, "DUPLICATE");
+
+        _db.ReviewComplaints.Add(new ReviewComplaint
+        {
+            RatingId = ratingId, ReporterUserId = reporterId,
+            Reason = reason, Description = description,
+            Status = ReviewComplaintStatusEnum.Pending, CreatedAt = DateTime.UtcNow,
+        });
+        await _db.SaveChangesAsync();
+        return (true, null);
+    }
+
+    public async Task<List<ReviewComplaint>> GetComplaintsAsync(string? status)
+    {
+        var q = _db.ReviewComplaints.Include(c => c.Rating).Include(c => c.ReporterUser).AsQueryable();
+        if (!string.IsNullOrEmpty(status) && status != "All"
+            && Enum.TryParse<ReviewComplaintStatusEnum>(status, out var st))
+            q = q.Where(c => c.Status == st);
+        return await q.OrderByDescending(c => c.CreatedAt).Take(200).ToListAsync();
+    }
+
+    public async Task<bool> DecideComplaintAsync(int complaintId, bool hideReview, string? decision, int librarianId)
+    {
+        var c = await _db.ReviewComplaints.Include(x => x.Rating).FirstOrDefaultAsync(x => x.ReviewComplaintId == complaintId);
+        if (c is null || c.Status != ReviewComplaintStatusEnum.Pending) return false;
+        c.Status = hideReview ? ReviewComplaintStatusEnum.Approved : ReviewComplaintStatusEnum.Rejected;
+        c.LibrarianDecision = decision;
+        c.DecidedByLibrarianId = librarianId;
+        c.DecidedAt = DateTime.UtcNow;
+        if (hideReview && c.Rating is not null) c.Rating.IsHidden = true;
+        await _db.SaveChangesAsync();
+        return true;
+    }
 }

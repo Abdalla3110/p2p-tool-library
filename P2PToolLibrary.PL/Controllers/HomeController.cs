@@ -51,7 +51,18 @@ public async Task<IActionResult> Index()
         return View();
     }
 
-public IActionResult Privacy() => View();
+private static double DistanceKm(double lat1, double lng1, double lat2, double lng2)
+    {
+        const double R = 6371.0;
+        var dLat = (lat2 - lat1) * Math.PI / 180.0;
+        var dLng = (lng2 - lng1) * Math.PI / 180.0;
+        var a = Math.Sin(dLat / 2) * Math.Sin(dLat / 2) +
+                Math.Cos(lat1 * Math.PI / 180.0) * Math.Cos(lat2 * Math.PI / 180.0) *
+                Math.Sin(dLng / 2) * Math.Sin(dLng / 2);
+        return R * 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
+    }
+
+    public IActionResult Privacy() => View();
 
 public IActionResult Terms() => View();
 
@@ -97,6 +108,8 @@ public async Task<IActionResult> Tools(BrowseToolsViewModel f)
         var total = await query.CountAsync();
         var tools = await query.Skip((f.Page - 1) * pageSize).Take(pageSize).ToListAsync();
 
+        if (f.Sort == "nearest" && f.Lat.HasValue && f.Lng.HasValue)
+            tools = tools.OrderBy(t => DistanceKm(f.Lat.Value, f.Lng.Value, t.LocationLat ?? 999, t.LocationLong ?? 999)).ToList();
         f.Tools = tools.Select(ToolCardViewModel.FromTool).ToList();
         f.TotalCount = total;
         f.PageSize = pageSize;

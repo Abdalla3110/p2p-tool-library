@@ -72,6 +72,9 @@ public class BrowseToolsViewModel
     public string Sort { get; set; } = "rating";
     public DateOnly? AvailableFrom { get; set; }
     public DateOnly? AvailableTo { get; set; }
+    public double? Lat { get; set; }
+    public double? Lng { get; set; }
+    public double RadiusKm { get; set; } = 5;
 
     [Range(1, 10000)]
     public int Page { get; set; } = 1;

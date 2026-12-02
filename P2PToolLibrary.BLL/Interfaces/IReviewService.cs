@@ -9,4 +9,7 @@ public interface IReviewService
     Task<List<Rating>> GetReceivedAsync(int userId);
     Task<List<Rating>> GetGivenAsync(int userId);
     Task<bool> HasRatedBookingAsync(int bookingId, int raterId, int ratedUserId);
+    Task<(bool Ok, string? Error)> ReportReviewAsync(int ratingId, int reporterId, string reason, string? description);
+    Task<List<ReviewComplaint>> GetComplaintsAsync(string? status);
+    Task<bool> DecideComplaintAsync(int complaintId, bool hideReview, string? decision, int librarianId);
 }
