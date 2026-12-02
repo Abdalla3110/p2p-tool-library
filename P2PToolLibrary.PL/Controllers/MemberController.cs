@@ -26,8 +26,9 @@ public class MemberController : Controller
     private readonly IZoneService _zones;
     private readonly IDamageReportService _damageReports;
     private readonly IClaimService _claims;
+    private readonly ILibrarianService _librarian;
 
-    public MemberController(IDisputeService disputes,
+    public MemberController(ILibrarianService librarian, IDisputeService disputes,
         IReservationService reservations, IPromoCodeService promos,
         IMessageService messages, INotificationService notifications,
         IReviewService reviews, IUserService users,
@@ -48,6 +49,7 @@ public class MemberController : Controller
         _zones = zones;
         _damageReports = damageReports;
         _claims = claims;
+        _librarian = librarian;
     }
 
 private int CurrentUserId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
@@ -479,6 +481,21 @@ public async Task<IActionResult> ReportReview(int ratingId, string reason, strin
         TempData[ok ? "Success" : "Error"] = ok ? "Review reported — the librarian will review it."
             : err == "DUPLICATE" ? "You already reported this review." : "Could not report the review.";
         return RedirectToAction(nameof(Ratings));
+    }
+
+[HttpPost, ValidateAntiForgeryToken]
+public async Task<IActionResult> ScanHandover(int handoverId, string qrCode, int bookingId)
+    {
+        var (ok, err) = await _librarian.PartyScanHandoverAsync(handoverId, qrCode, CurrentUserId);
+        TempData[ok ? "Success" : "Error"] = ok ? "Handover verified."
+            : err switch
+            {
+                "QR_MISMATCH" => "QR code does not match — scan the code shown by the other party.",
+                "WRONG_SCANNER" => "Only the receiving party can scan this code.",
+                "ALREADY_VERIFIED" => "This handover was already verified.",
+                _ => "Could not verify the handover."
+            };
+        return RedirectToAction(nameof(Details), new { id = bookingId });
     }
 
 [HttpPost, ValidateAntiForgeryToken]

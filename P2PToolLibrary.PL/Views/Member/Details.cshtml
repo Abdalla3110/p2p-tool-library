@@ -19,6 +19,13 @@
                         <div class="fw-semibold">@Model.Tool.Name</div>
                         <div class="text-muted small">@Model.Tool.Category?.Name • @Model.Tool.Zone?.Name</div>
                         <a asp-controller="Home" asp-action="Details" asp-route-id="@Model.Tool.ToolId" class="btn btn-sm btn-outline-primary mt-2">View tool</a>
+            @if (Model.Booking.Status is BookingStatusEnum.Paid or BookingStatusEnum.Active or BookingStatusEnum.Returned or BookingStatusEnum.Completed or BookingStatusEnum.Disputed)
+            {
+                <div class="mt-2 small">
+                    <div><i class="fas fa-phone text-primary me-1"></i>Borrower: @(string.IsNullOrEmpty(Model.Borrower.Phone) ? "—" : Model.Borrower.Phone)</div>
+                    <div><i class="fas fa-phone text-primary me-1"></i>Owner: @(string.IsNullOrEmpty(Model.Lender.Phone) ? "—" : Model.Lender.Phone)</div>
+                </div>
+            }
                     </div>
                     <div class="col-md-6">
                         <h2 class="h6 text-muted">Dates</h2>
@@ -57,7 +64,7 @@
             <div class="card shadow-sm mb-4">
                 <div class="card-header bg-white"><h2 class="h6 mb-0"><i class="fas fa-qrcode text-primary me-2"></i>Handover codes</h2></div>
                 <div class="card-body">
-                    <p class="text-muted small mb-3">Show these codes to the library staff member at pickup and return to verify the handover.</p>
+                    <p class="text-muted small mb-3">At pickup the <strong>borrower</strong> shows the code and the <strong>owner scans</strong> it. At return the <strong>owner shows</strong> the code and the <strong>borrower scans</strong>. Enter the code shown by the other party to verify.</p>
                     <div class="row g-3">
                         @foreach (var h in Model.Handovers)
                         {
@@ -68,7 +75,24 @@
                                         <span class="badge @(h.Status == HandoverStatusEnum.Verified ? "text-bg-success" : h.Status == HandoverStatusEnum.FailedScan ? "text-bg-danger" : "text-bg-secondary")">@h.Status</span>
                                     </div>
                                     <div class="text-muted small mb-2">@h.ScheduledAt.ToString("yyyy-MM-dd HH:mm") • @h.Location</div>
-                                    <code class="d-block p-2 bg-light rounded text-center fw-bold" style="font-size:1.05rem; letter-spacing:1px;">@h.QrCode</code>
+                                    @{ var presenter = h.Type == HandoverTypeEnum.Pickup ? Model.Booking.BorrowerUserId : Model.Booking.LenderUserId; var scanner = h.Type == HandoverTypeEnum.Pickup ? Model.Booking.LenderUserId : Model.Booking.BorrowerUserId; var myId = int.Parse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value); }
+                                    @if (myId == presenter)
+                                    {
+                                        <div class="text-success small mb-1"><i class="fas fa-mobile-alt me-1"></i>Your code — show it to the other party:</div>
+                                        <code class="d-block p-2 bg-light rounded text-center fw-bold" style="font-size:1.05rem; letter-spacing:1px;">@h.QrCode</code>
+                                    }
+                                    @if (myId == scanner && h.Status != HandoverStatusEnum.Verified)
+                                    {
+                                        <form asp-action="ScanHandover" method="post" class="mt-2">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="handoverId" value="@h.HandoverId" />
+                                            <input type="hidden" name="bookingId" value="@Model.Booking.BookingId" />
+                                            <div class="input-group input-group-sm">
+                                                <input name="qrCode" class="form-control font-monospace" placeholder="Scan / enter code" required />
+                                                <button class="btn btn-primary"><i class="fas fa-qrcode"></i> Verify</button>
+                                            </div>
+                                        </form>
+                                    }
                                     @if (h.VerifiedAt.HasValue)
                                     {
                                         <div class="text-success small mt-2"><i class="fas fa-check-circle me-1"></i>Verified @h.VerifiedAt.Value.ToString("yyyy-MM-dd HH:mm")</div>

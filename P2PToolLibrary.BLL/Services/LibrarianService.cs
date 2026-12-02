@@ -15,6 +15,58 @@ public class LibrarianService : ILibrarianService
     public LibrarianService(AppDbContext db) => _db = db;
 
 
+    /// <summary>
+    /// Party-to-party QR verification: at pickup the OWNER scans the borrower's code,
+    /// at return the BORROWER scans the owner's code. Librarian is not involved —
+    /// librarian verification remains only as a manual override path.
+    /// </summary>
+    public async Task<(bool Ok, string? Error)> PartyScanHandoverAsync(int handoverId, string qrCode, int scannerUserId)
+    {
+        var h = await _db.Handovers.Include(x => x.Booking).Include(x => x.Tool)
+            .FirstOrDefaultAsync(x => x.HandoverId == handoverId);
+        if (h is null) return (false, "NOT_FOUND");
+        if (h.Status == HandoverStatusEnum.Verified) return (false, "ALREADY_VERIFIED");
+
+        // scanner must be the receiving party: owner scans at pickup, borrower scans at return
+        var expectedScanner = h.Type == HandoverTypeEnum.Pickup ? h.LenderUserId : h.BorrowerUserId;
+        if (scannerUserId != expectedScanner) return (false, "WRONG_SCANNER");
+
+        if (!string.Equals(h.QrCode, qrCode?.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            h.Status = HandoverStatusEnum.FailedScan;
+            await _db.SaveChangesAsync();
+            return (false, "QR_MISMATCH");
+        }
+
+        var now = DateTime.UtcNow;
+        h.Status = HandoverStatusEnum.Verified;
+        h.VerifiedAt = now;
+        h.VerifiedByUserId = scannerUserId;
+        h.ScannedByRole = h.Type == HandoverTypeEnum.Pickup ? "Owner" : "Borrower";
+
+        if (h.Booking is not null)
+        {
+            if (h.Type == HandoverTypeEnum.Pickup && h.Booking.Status == BookingStatusEnum.Paid)
+            {
+                h.Booking.Status = BookingStatusEnum.Active;
+                h.Booking.UpdatedAt = now;
+                if (h.Tool is not null) h.Tool.Status = ToolStatusEnum.Rented;
+            }
+            else if (h.Type == HandoverTypeEnum.Return && h.Booking.Status == BookingStatusEnum.Active)
+            {
+                // borrower confirms the tool came back — owner declared it "سليمة" via the QR exchange
+                h.Booking.Status = BookingStatusEnum.Returned;
+                h.Booking.ReturnedAt = now;
+                h.Booking.UpdatedAt = now;
+                if (h.Tool is not null) h.Tool.Status = ToolStatusEnum.Available;
+                await ReleaseEscrowAsync(h.Booking, now);
+            }
+            h.Booking.UpdatedAt = now;
+        }
+        await _db.SaveChangesAsync();
+        return (true, null);
+    }
+
     public async Task<(bool Ok, string? Error)> VerifyHandoverAsync(int handoverId, string qrCode,
         bool matchesListing, bool accessories, bool noDamage, bool bothPresent,
         IFormFile? pickupPhoto, IFormFile? returnPhoto)
