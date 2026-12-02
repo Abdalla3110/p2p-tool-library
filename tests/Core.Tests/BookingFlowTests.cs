@@ -125,17 +125,62 @@ public class BookingFlowTests
         Assert.True(ok1.Ok);
         Assert.Equal(BookingStatusEnum.Active, (await db.Bookings.FindAsync(id))!.Status);
 
-        // owner cannot scan return (borrower must); borrower scans it → completed + escrow
+        // owner cannot scan return (borrower must); borrower scans it → Returned, escrow STAYS held
         var ok2 = await lib.PartyScanHandoverAsync(ret.HandoverId, ret.QrCode, 2);
         Assert.True(ok2.Ok);
+        var returned = await db.Bookings.FindAsync(id);
+        Assert.Equal(BookingStatusEnum.Returned, returned!.Status);
+        // funds still held: lender unpaid, borrower deposit not returned
+        Assert.Equal(0m, (await db.Users.FindAsync(1))!.WalletBalance);
+        Assert.Equal(1000m - returned.FinalAmountDue - returned.DepositAmount, (await db.Users.FindAsync(2))!.WalletBalance);
+
+        // owner inspects: intact → Completed + escrow release
+        var insp = await lib.OwnerInspectReturnAsync(id, 1, intact: true, note: null);
+        Assert.True(insp.Ok);
         var done = await db.Bookings.FindAsync(id);
         Assert.Equal(BookingStatusEnum.Completed, done!.Status);
 
         var lender = await db.Users.FindAsync(1);
         var borrower = await db.Users.FindAsync(2);
-        // payout = rental - fee; deposit 600 returned to borrower
-        Assert.Equal(82m, lender!.WalletBalance);
-        Assert.Equal(1000m - done.FinalAmountDue, borrower!.WalletBalance); // paid FinalAmountDue+Deposit, deposit returned
+        Assert.Equal(82m, lender!.WalletBalance);                    // rental 100 - fee 18
+        Assert.Equal(1000m - done.FinalAmountDue, borrower!.WalletBalance); // deposit returned
+    }
+
+    [Fact]
+    public async Task OwnerInspect_Problem_GoesDisputed_AndDisputeReleasesBothEscrows()
+    {
+        using var db = NewDb();
+        await SeedAsync(db);
+        var res = new ReservationService(db, new DisputeService(db));
+        var lib = new LibrarianService(db);
+        var from = DateTime.UtcNow.AddDays(5); var to = DateTime.UtcNow.AddDays(7);
+        var r = await res.CreateBookingAsync(1, 2, from, to, Url);
+        var id = r.Booking!.BookingId;
+        await res.OwnerApproveAsync(id, 1, Url);
+        await res.PayBookingAsync(id, 2, Url);
+        var hs = await db.Handovers.Where(h => h.BookingId == id).ToListAsync();
+        await lib.PartyScanHandoverAsync(hs.Single(h => h.Type == HandoverTypeEnum.Pickup).HandoverId,
+            hs.Single(h => h.Type == HandoverTypeEnum.Pickup).QrCode, 1);
+        var ret = hs.Single(h => h.Type == HandoverTypeEnum.Return);
+        await lib.PartyScanHandoverAsync(ret.HandoverId, ret.QrCode, 2);
+
+        // owner finds damage → Disputed, escrow stays held
+        var insp = await lib.OwnerInspectReturnAsync(id, 1, intact: false, note: "Cracked casing");
+        Assert.True(insp.Ok);
+        var disputed = await db.Bookings.FindAsync(id);
+        Assert.Equal(BookingStatusEnum.Disputed, disputed!.Status);
+
+        // librarian resolves: full refund → deposit + rental escrow both return to borrower
+        var dispute = await db.Disputes.FirstAsync(d => d.BookingId == id);
+        await lib.ResolveDisputeAsync(dispute.DisputeId, DisputeResolutionEnum.FullRefundToBorrower, "Tool damaged beyond deposit", null);
+
+        var b = await db.Bookings.FindAsync(id);
+        Assert.Equal(BookingStatusEnum.Cancelled, b!.Status);
+        var borrower = await db.Users.FindAsync(2);
+        var lender = await db.Users.FindAsync(1);
+        // borrower: paid FinalAmountDue+Deposit, got both back
+        Assert.Equal(1000m, borrower!.WalletBalance);
+        Assert.Equal(0m, lender!.WalletBalance); // nothing paid out — damage claim
     }
 
     [Fact]

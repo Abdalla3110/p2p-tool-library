@@ -105,6 +105,22 @@
             </div>
         }
 
+        @if (Model.Booking.Status == BookingStatusEnum.Returned && Model.Booking.LenderUserId == int.Parse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value))
+        {
+            <div class="card shadow-sm mb-4 border-success">
+                <div class="card-header bg-success-subtle"><h2 class="h6 mb-0"><i class="fas fa-clipboard-check text-success me-1"></i>Inspect returned tool</h2></div>
+                <div class="card-body">
+                    <p class="text-muted small">The borrower returned the tool. Inspect it and confirm the condition — funds stay held until you decide.</p>
+                    <form asp-action="InspectReturn" asp-route-id="@Model.Booking.BookingId" method="post" class="d-flex gap-2 align-items-center">
+                        @Html.AntiForgeryToken()
+                        <input name="note" class="form-control" placeholder="Note (required if problem)" />
+                        <button name="intact" value="true" class="btn btn-success text-nowrap"><i class="fas fa-check"></i> سليمة — release funds</button>
+                        <button name="intact" value="false" class="btn btn-outline-danger text-nowrap"><i class="fas fa-times"></i> Problem</button>
+                    </form>
+                </div>
+            </div>
+        }
+
         @if (Model.CanPay)
         {
             <a asp-action="Checkout" asp-route-id="@Model.Booking.BookingId" class="btn btn-success"><i class="fas fa-credit-card"></i> Pay @((Model.Booking.FinalAmountDue + Model.Booking.DepositAmount).ToString("0.00")) EGP</a>

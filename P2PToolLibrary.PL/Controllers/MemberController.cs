@@ -500,6 +500,17 @@ public async Task<IActionResult> DamageComment(int id, string body)
     }
 
 [HttpPost, ValidateAntiForgeryToken]
+public async Task<IActionResult> InspectReturn(int id, bool intact, string? note)
+    {
+        var (ok, err) = await _librarian.OwnerInspectReturnAsync(id, CurrentUserId, intact, note);
+        TempData[ok ? "Success" : "Error"] = ok
+            ? (intact ? "Marked intact — funds released." : "Problem reported — funds stay held for librarian review.")
+            : err == "FORBIDDEN" ? "Only the tool owner can inspect the return."
+            : err == "INVALID_STATE" ? "This booking is not awaiting inspection." : "Could not update.";
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+[HttpPost, ValidateAntiForgeryToken]
 public async Task<IActionResult> ScanHandover(int handoverId, string qrCode, int bookingId)
     {
         var (ok, err) = await _librarian.PartyScanHandoverAsync(handoverId, qrCode, CurrentUserId);

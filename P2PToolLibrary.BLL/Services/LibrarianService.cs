@@ -54,14 +54,58 @@ public class LibrarianService : ILibrarianService
             }
             else if (h.Type == HandoverTypeEnum.Return && h.Booking.Status == BookingStatusEnum.Active)
             {
-                // borrower confirms the tool came back — owner declared it "سليمة" via the QR exchange
+                // QR return only marks Returned — escrow stays Held until the OWNER inspects
                 h.Booking.Status = BookingStatusEnum.Returned;
                 h.Booking.ReturnedAt = now;
                 h.Booking.UpdatedAt = now;
-                if (h.Tool is not null) h.Tool.Status = ToolStatusEnum.Available;
-                await ReleaseEscrowAsync(h.Booking, now);
             }
             h.Booking.UpdatedAt = now;
+        }
+        await _db.SaveChangesAsync();
+        return (true, null);
+    }
+
+    /// <summary>
+    /// Owner inspection after QR return: "intact" → Completed + escrow release;
+    /// "problem" → Disputed, funds stay held for librarian resolution.
+    /// </summary>
+    public async Task<(bool Ok, string? Error)> OwnerInspectReturnAsync(int bookingId, int ownerId, bool intact, string? note)
+    {
+        var b = await _db.Bookings.Include(x => x.Tool)
+            .FirstOrDefaultAsync(x => x.BookingId == bookingId);
+        if (b is null) return (false, "NOT_FOUND");
+        if (b.LenderUserId != ownerId) return (false, "FORBIDDEN");
+        if (b.Status != BookingStatusEnum.Returned) return (false, "INVALID_STATE");
+
+        var now = DateTime.UtcNow;
+        if (intact)
+        {
+            if (b.Tool is not null) b.Tool.Status = ToolStatusEnum.Available;
+            await ReleaseEscrowAsync(b, now);
+        }
+        else
+        {
+            b.Status = BookingStatusEnum.Disputed;
+            b.UpdatedAt = now;
+            if (b.Tool is not null) b.Tool.Status = ToolStatusEnum.Locked;
+            // open a dispute so the librarian can resolve and release the held funds
+            _db.Disputes.Add(new Dispute
+            {
+                BookingId = b.BookingId, ToolId = b.ToolId,
+                ReportedByUserId = ownerId, AgainstUserId = b.BorrowerUserId,
+                AgainstType = "User", Type = DisputeTypeEnum.Damage,
+                Description = $"Owner reported a problem on return" +
+                    (string.IsNullOrWhiteSpace(note) ? "." : $": {note}"),
+                DepositAtRisk = b.DepositAmount, Status = DisputeStatusEnum.Open,
+                OpenedAt = now, CreatedAt = now, UpdatedAt = now,
+            });
+            _db.Notifications.Add(new Notification
+            {
+                UserId = b.BorrowerUserId, Type = "Booking", Title = "Return disputed",
+                Message = $"The owner reported a problem with booking #{b.BookingId}" +
+                    (string.IsNullOrWhiteSpace(note) ? "." : $": {note}"),
+                Priority = NotificationPriorityEnum.High, CreatedAt = now,
+            });
         }
         await _db.SaveChangesAsync();
         return (true, null);
@@ -449,7 +493,42 @@ public class LibrarianService : ILibrarianService
                     break;
             }
 
+            // rental escrow: FinalAmountDue was held at payment — distribute it too
+            var rentalHeld = d.Booking.FinalAmountDue;
+            if (rentalHeld > 0 && borrower is not null && lender is not null)
+            {
+                if (resolution == DisputeResolutionEnum.FullRefundToBorrower)
+                {
+                    borrower.WalletBalance += rentalHeld;
+                    _db.Transactions.Add(new Transaction
+                    {
+                        UserId = borrower.UserId, BookingId = d.BookingId, Type = TransactionTypeEnum.Refund,
+                        Amount = rentalHeld, BalanceAfter = borrower.WalletBalance, Status = TransactionStatusEnum.Completed,
+                        Description = $"Rental escrow refunded (dispute #{d.DisputeId})",
+                        Reference = $"DSP-{d.DisputeId}", CreatedAt = now,
+                    });
+                }
+                else
+                {
+                    // lender keeps the rental payout (rental - commission); platform keeps insurance+fee implicitly
+                    var rentalPayout = Math.Max(0, d.Booking.RentalAmount - d.Booking.PlatformFee);
+                    if (rentalPayout > 0)
+                    {
+                        lender.WalletBalance += rentalPayout;
+                        _db.Transactions.Add(new Transaction
+                        {
+                            UserId = lender.UserId, BookingId = d.BookingId, Type = TransactionTypeEnum.Payout,
+                            Amount = rentalPayout, BalanceAfter = lender.WalletBalance, Status = TransactionStatusEnum.Completed,
+                            Description = $"Rental escrow payout (dispute #{d.DisputeId})",
+                            Reference = $"DSP-{d.DisputeId}", CreatedAt = now,
+                        });
+                    }
+                }
+            }
+
             d.Booking.DepositStatus = DepositStatusEnum.Released;
+            if (d.Booking.Status == BookingStatusEnum.Disputed)
+                d.Booking.Status = BookingStatusEnum.Cancelled;
             d.Booking.UpdatedAt = now;
         }
 
