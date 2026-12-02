@@ -16,5 +16,5 @@ if errorlevel 1 (
 
 echo Starting on http://localhost:5080 ...
 echo.
-dotnet run --urls http://localhost:5080
+dotnet run --project P2PToolLibrary.PL --urls http://localhost:5080
 pause

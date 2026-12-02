@@ -1,5 +1,7 @@
 <Solution>
-  <Project Path="P2PToolLibrary.csproj" />
+  <Project Path="P2PToolLibrary.PL/P2PToolLibrary.PL.csproj" />
+  <Project Path="P2PToolLibrary.BLL/P2PToolLibrary.BLL.csproj" />
+  <Project Path="P2PToolLibrary.DAL/P2PToolLibrary.DAL.csproj" />
   <Folder Name="/tests/">
     <Project Path="tests/Core.Tests/Core.Tests.csproj" />
   </Folder>

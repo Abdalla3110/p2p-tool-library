@@ -20,7 +20,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\P2PToolLibrary.csproj" />
+    <ProjectReference Include="..\..\P2PToolLibrary.BLL\P2PToolLibrary.BLL.csproj" />
+    <ProjectReference Include="..\..\P2PToolLibrary.DAL\P2PToolLibrary.DAL.csproj" />
   </ItemGroup>
 
 </Project>

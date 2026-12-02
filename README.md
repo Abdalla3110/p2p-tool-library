@@ -15,14 +15,16 @@ A peer-to-peer tool-rental platform built with **ASP.NET Core MVC** (.NET 10) an
 ## Solution structure
 
 ```
-├── Business Logic Layer (BLL)/   Interfaces + Services + Jobs (all business logic)
-├── Data Access Layer (DAL)/      EF Core: entities, enums, configurations, migrations, view models
-├── Presentation Layer (PL)/      5 controllers (Home, Member, Library, Maintenance, Admin) + Razor views + SignalR hub
+├── P2PToolLibrary.PL/            Web project: Program.cs, 5 controllers, Razor views, wwwroot, appsettings
+├── P2PToolLibrary.BLL/           Class library: Interfaces, Services, Jobs, ViewModels, Dependencies (AddBLL)
+├── P2PToolLibrary.DAL/           Class library: Entities, Configurations, Contexts (AppDbContext), Migrations, Repositories, Dependencies (AddDAL)
 ├── tests/Core.Tests/             xUnit tests (EF Core InMemory)
-├── wwwroot/                      Static assets (css/js/lib) + user uploads
 ├── database/schema.sql           Database source of truth
 └── docs/ROADMAP.md               Feature roadmap
 ```
+
+Dependency direction: `PL → BLL → DAL`. DI is wired via `services.AddDAL(config).AddBLL()` in Program.cs.
+Repositories (`IRepository<T>` + `IUnitOfWork`) live in `P2PToolLibrary.DAL/Repositories`.
 
 Controllers are thin — all data access and business rules live in BLL services.
 
@@ -42,7 +44,7 @@ Controllers are thin — all data access and business rules live in BLL services
 #    "Server=localhost;Database=P2PToolLibrary;Trusted_Connection=True;TrustServerCertificate=True"
 
 # 3. Run
-dotnet run --urls http://localhost:5080
+dotnet run --project P2PToolLibrary.PL --urls http://localhost:5080
 ```
 
 Or double-click `start.bat` on Windows.
